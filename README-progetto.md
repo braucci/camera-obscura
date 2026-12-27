@@ -1,6 +1,6 @@
 # Camera Obscura — documentazione tecnica
 
-Versione 2.1.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
+Versione 2.1.1. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
 
 ## 1. Struttura
 

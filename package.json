@@ -1,6 +1,6 @@
 {
   "name": "camera-obscura",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Camera oscura digitale nel browser: emulazione di pellicole a colori, scadute e in bianco e nero, sviluppo a livelli, cornici e stampa ASCII.",
   "author": "B. Raucci",
   "license": "MIT",

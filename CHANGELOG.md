@@ -2,6 +2,10 @@
 
 Il progetto segue il versionamento semantico.
 
+## 2.1.1 — 27 dicembre 2026
+
+- Corretti i provini, che nelle finestre larghe fra 900 e 1300 px andavano su una sola colonna.
+
 ## 2.1.0 — 27 dicembre 2026
 
 La foto torna al centro: su un Mac passa dal 15 % al 70 % dello schermo, con gli strumenti aperti.

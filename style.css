@@ -144,7 +144,7 @@ button.icon[aria-pressed=true] { color: var(--edge); }
 #cards { container-type: size; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; background: #090909; scrollbar-width: thin; scrollbar-color: #55514b transparent; }
 .strip {
   --hole: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24'%3E%3Crect x='4' y='7' width='8' height='10' rx='2.2' fill='%23b9b4a9'/%3E%3C/svg%3E");
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 8px 7px; min-height: 100%; align-content: start; padding: 9px 19px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px 7px; min-height: 100%; align-content: start; padding: 9px 19px;
   background: var(--hole) repeat-y left 1px top 0, var(--hole) repeat-y right 1px top 0;
 }
 #app[data-sheet=strip] #categories { flex-wrap: nowrap; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; }
