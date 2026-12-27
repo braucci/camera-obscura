@@ -1,0 +1,154 @@
+"use strict";
+/*
+ * Camera Obscura — looks.js
+ * Catalogo dei trattamenti. È un file di soli dati: per aggiungere una
+ * pellicola basta una nuova riga in FILM, senza toccare il motore.
+ *
+ * Campi di una pellicola (tutti facoltativi tranne id, name, group):
+ *   curve     curva generale, punti [x, y] in 0…1 (oppure una funzione)
+ *   r, g, b   curve dei singoli canali, applicate dopo quella generale
+ *   sat       saturazione (1 = invariata)
+ *   mono      pesi [R, G, B] del bianco e nero (somma 1)
+ *   matrix    matrice 3×3 per incrociare i canali, per righe
+ *   shadows   viraggio delle ombre  [ΔR, ΔG, ΔB] su scala 0…255
+ *   highs     viraggio delle luci   [ΔR, ΔG, ΔB]
+ *   fx        resa ottica e chimica: grain, grainSize, chroma, halation,
+ *             bloom, soft, edgeBlur, fringe, mottle, mottleColor, leak,
+ *             dust, vignette, detail  (valori 0…1 circa)
+ *   strength  intensità predefinita del livello, in percentuale
+ *   variable  true se l'effetto ha parti casuali governate da un seme
+ */
+const Looks = (() => {
+  const GROUPS = ["Colore", "Scadute", "B/N", "Astratto", "Materia", "Luce", "ASCII"];
+
+  /* Trattamenti della prima versione. «ref» è la posizione nel catalogo
+     originale: fissa la disposizione di riferimento degli effetti casuali,
+     che così restano identici a quelli già usati. */
+  const LEGACY = [
+    ["amber", "Ambra e petrolio", "Colore", 82, false, "tone", 0, "Luci ambrate, ombre petrolio"],
+    ["red", "Rosso urbano", "Colore", 90, false, "tone", 5, "Isola i rossi, spegne il resto"],
+    ["blue", "Ora blu", "Colore", 85, false, "tone", 8, "Dominante fredda del crepuscolo"],
+    ["muted", "Colore velato", "Colore", 85, false, "tone", 15, "Colori trattenuti, neri sollevati"],
+    ["silver", "Carta baritata", "B/N", 100, false, "tone", 1, "Bianco e nero pieno, da stampa"],
+    ["street", "Grana di strada", "B/N", 100, true, "tone", 14, "Contrasto deciso e grana evidente"],
+    ["moon", "Silver Silence", "B/N", 100, false, "tone", 10, "Mezzitoni aperti, microcontrasto"],
+    ["rain", "Vetro bagnato", "Materia", 72, true, "optic", 2, "Gocce che rifrangono la scena"],
+    ["mist", "Nebbia", "Materia", 62, true, "optic", 6, "Banchi di foschia fredda"],
+    ["steam", "Vetro appannato", "Materia", 68, true, "optic", 11, "Condensa calda sul vetro"],
+    ["echo", "Riflessi sovrapposti", "Materia", 62, true, "optic", 13, "Una seconda immagine traslata"],
+    ["paper", "Stampa materica", "Materia", 80, true, "tone", 18, "Carta opaca, colore asciutto"],
+    ["focus", "Fuoco selettivo", "Materia", 78, true, "optic", 19, "Un solo punto resta nitido"],
+    ["sweep", "Mosso pittorico", "Astratto", 65, true, "optic", 16, "Scia del movimento intenzionale"],
+    ["glow", "Luci calde", "Luce", 65, true, "optic", 4, "Aloni tungsteno diffusi"],
+    ["flare", "Flare ottico", "Luce", 60, true, "optic", 7, "Riflessi interni dell'obiettivo"],
+    ["bokeh", "Bokeh notturno", "Luce", 65, true, "optic", 9, "Dischi di luce sulle alte luci"],
+    ["baroque", "Luce caravaggesca", "Luce", 80, false, "tone", 12, "Chiaroscuro caldo e profondo"],
+    ["backlight", "Controluce", "Luce", 72, true, "optic", 17, "Sorgente ampia che invade il campo"],
+    ["ascii", "Stampa ASCII", "ASCII", 100, false, "ascii", 3, "La foto riscritta in caratteri"]
+  ].map(([id, name, group, strength, variable, kind, ref, note]) => ({ id, name, group, strength, variable, kind, ref, note }));
+
+  const FILM = [
+    /* ---------- Negativi e invertibili a colori ---------- */
+    { id: "gentle", name: "Negativo gentile", group: "Colore", strength: 90, note: "Negativo da ritratto: contrasto basso, incarnati caldi",
+      curve: [[0, .035], [.22, .21], [.5, .52], [.78, .8], [1, .965]], r: [[0, 0], [.5, .52], [1, 1]], b: [[0, .02], [.5, .48], [1, .97]],
+      sat: .9, shadows: [-2, 3, 5], highs: [6, 3, -5], fx: { grain: .2, grainSize: 1.1, halation: .12, bloom: .12 } },
+    { id: "pastel", name: "Pastello d’agosto", group: "Colore", strength: 88, note: "Negativo sovraesposto: aria, menta nelle ombre, luci crema",
+      curve: [[0, .09], [.25, .36], [.5, .64], [.75, .85], [1, .985]], g: [[0, .01], [.5, .515], [1, 1]],
+      sat: .78, shadows: [-4, 6, 8], highs: [8, 2, -6], fx: { grain: .17, grainSize: 1.1, bloom: .3, halation: .1 } },
+    { id: "slide", name: "Invertibile satura", group: "Colore", strength: 85, note: "Diapositiva: neri profondi, colore pieno",
+      curve: [[0, 0], [.12, .06], [.3, .24], [.5, .52], [.72, .8], [.9, .95], [1, 1]], b: [[0, 0], [.5, .52], [1, 1]],
+      sat: 1.28, shadows: [-4, -2, 8], highs: [3, 0, -3], fx: { grain: .1, grainSize: .8, vignette: .12 } },
+    { id: "tungsten", name: "Tungsteno notturno", group: "Colore", strength: 88, note: "Pellicola cinema per luce artificiale, con alone rosso sulle lampade",
+      curve: [[0, .02], [.3, .27], [.6, .64], [1, .98]], r: [[0, 0], [.5, .44], [1, .94]], g: [[0, .01], [.5, .5], [1, .98]], b: [[0, .05], [.5, .56], [1, 1]],
+      sat: .95, shadows: [-6, 4, 10], highs: [6, -2, -8], fx: { halation: .75, bloom: .25, grain: .3, grainSize: 1.3, chroma: .6 } },
+    { id: "cinema", name: "Cinema sbiadito", group: "Colore", strength: 85, note: "Copia da proiezione consumata: ombre verde acqua, luci aranciate",
+      curve: [[0, .07], [.25, .26], [.5, .5], [.75, .75], [1, .93]], sat: .8, shadows: [-10, 4, 10], highs: [12, 5, -10],
+      fx: { grain: .28, grainSize: 1.3 } },
+    { id: "instant", name: "Istantanea", group: "Colore", strength: 88, note: "Sviluppo immediato: luci crema, ombre ciano, nitidezza morbida",
+      curve: [[0, .08], [.2, .2], [.5, .53], [.8, .84], [1, .95]], r: [[0, .02], [.5, .5], [1, .98]], g: [[0, .03], [.5, .52], [1, 1]], b: [[0, .07], [.5, .47], [1, .9]],
+      sat: .82, shadows: [-8, 6, 6], highs: [8, 6, -10], fx: { soft: .22, bloom: .2, vignette: .2, grain: .12 } },
+    { id: "cross", name: "Sviluppo incrociato", group: "Colore", strength: 80, note: "Invertibile in bagno da negativo: gialli acidi, ombre blu",
+      curve: [[0, 0], [.25, .18], [.5, .5], [.75, .84], [1, 1]], r: [[0, 0], [.3, .2], [.6, .68], [1, 1]],
+      g: [[0, 0], [.25, .24], [.5, .6], [.8, .92], [1, 1]], b: [[0, .12], [.5, .43], [1, .86]],
+      sat: 1.2, highs: [6, 8, -10], fx: { grain: .3, grainSize: 1.3, vignette: .2 } },
+    { id: "bleach", name: "Salto di sbianca", group: "Colore", strength: 85, note: "L'argento resta nell'emulsione: colore scarno, contrasto duro",
+      curve: [[0, 0], [.2, .1], [.5, .5], [.8, .9], [1, 1]], sat: .45, shadows: [-2, 2, 4], fx: { grain: .4, grainSize: 1.2, chroma: .2 } },
+    { id: "redscale", name: "Scala rossa", group: "Colore", strength: 90, note: "Pellicola esposta dal dorso: dal rosso cupo al giallo",
+      mono: [.5, .4, .1], curve: [[0, 0], [.5, .47], [1, 1]], r: [[0, .04], [.35, .6], [.7, .9], [1, .98]],
+      g: [[0, 0], [.4, .24], [.75, .58], [1, .84]], b: [[0, 0], [.6, .05], [1, .24]], fx: { grain: .35, grainSize: 1.4, halation: .2 } },
+
+    /* ---------- Pellicole scadute o maltrattate ---------- */
+    { id: "expired98", name: "Scaduta nel 1998", group: "Scadute", strength: 85, variable: true, note: "Ombre magenta, neri velati, grana grossa e colorata",
+      curve: [[0, .1], [.25, .3], [.5, .52], [.75, .74], [1, .92]], r: [[0, .03], [.5, .53], [1, 1]], g: [[0, 0], [.5, .46], [1, .95]], b: [[0, .04], [.5, .52], [1, .94]],
+      sat: .72, shadows: [10, -6, 10], highs: [8, 4, -8],
+      fx: { grain: .55, grainSize: 1.7, chroma: .8, mottle: .5, mottleColor: "190,90,160", dust: .3, leak: .15 } },
+    { id: "attic", name: "Dimenticata in soffitta", group: "Scadute", strength: 85, variable: true, note: "Il caldo ha ingiallito il supporto e velato l'emulsione",
+      curve: [[0, .14], [.3, .36], [.6, .62], [1, .9]], r: [[0, .02], [.5, .5], [1, .98]], g: [[0, .04], [.5, .54], [1, 1]], b: [[0, 0], [.5, .4], [1, .8]],
+      sat: .65, shadows: [4, 8, -6], highs: [10, 8, -12],
+      fx: { grain: .6, grainSize: 1.9, chroma: .7, mottle: .7, mottleColor: "205,180,90", leak: .35, dust: .45, vignette: .2 } },
+    { id: "found", name: "Rullino ritrovato", group: "Scadute", strength: 85, variable: true, note: "Decenni in un cassetto: colore quasi svanito, deriva verso il ciano",
+      curve: [[0, .12], [.3, .33], [.6, .6], [1, .9]], r: [[0, 0], [.5, .44], [1, .92]], b: [[0, .08], [.5, .55], [1, 1]],
+      sat: .55, shadows: [-8, 4, 12], highs: [-2, 4, 6],
+      fx: { grain: .65, grainSize: 2, chroma: .5, mottle: .6, mottleColor: "110,170,190", dust: .6, bloom: .15 } },
+    { id: "fadedslide", name: "Diapositiva virata", group: "Scadute", strength: 85, variable: true, note: "Il colorante ciano è svanito: tutto scivola verso il rosso",
+      curve: [[0, .04], [.5, .5], [1, .94]], r: [[0, .1], [.5, .62], [1, 1]], g: [[0, .02], [.5, .47], [1, .93]], b: [[0, .05], [.5, .5], [1, .92]],
+      sat: .8, fx: { grain: .25, dust: .5, vignette: .15, mottle: .25, mottleColor: "200,110,90" } },
+    { id: "exhausted", name: "Rivelatore esausto", group: "Scadute", strength: 85, variable: true, note: "Bagno stanco: negativo sottile, toni fangosi e disuguali",
+      curve: [[0, .16], [.5, .5], [1, .84]], sat: .5, shadows: [2, 6, -4], highs: [6, 4, -6],
+      fx: { grain: .5, grainSize: 1.6, chroma: .4, mottle: .8, mottleColor: "150,150,110" } },
+
+    /* ---------- Bianco e nero ---------- */
+    { id: "slow", name: "Lastra lenta", group: "B/N", strength: 100, note: "Bassa sensibilità: scala tonale lunga, grana impercettibile",
+      mono: [.25, .6, .15], curve: [[0, 0], [.15, .11], [.5, .5], [.85, .89], [1, 1]], shadows: [0, 0, 2],
+      fx: { detail: .5, grain: .12, grainSize: .7 } },
+    { id: "pushed", name: "Tirata a 3200", group: "B/N", strength: 100, variable: true, note: "Sviluppo spinto: ombre chiuse, grana a ciottoli",
+      mono: [.3, .55, .15], curve: [[0, 0], [.1, .03], [.28, .27], [.52, .68], [.8, .94], [1, 1]],
+      fx: { grain: 1, grainSize: 2.2, vignette: .25, bloom: .1 } },
+    { id: "ortho", name: "Ortocromatica", group: "B/N", strength: 100, note: "Cieca al rosso: labbra e mattoni scuri, cieli chiari",
+      mono: [-.08, .6, .48], curve: [[0, 0], [.25, .2], [.5, .5], [.75, .82], [1, 1]], fx: { grain: .35, grainSize: 1.2, bloom: .15 } },
+    { id: "infrared", name: "Infrarosso", group: "B/N", strength: 100, note: "Fogliame candido, cieli neri, alone lattiginoso",
+      mono: [.3, 1.4, -.7], curve: [[0, 0], [.25, .16], [.5, .5], [.75, .86], [1, 1]], fx: { bloom: .6, grain: .55, grainSize: 1.6 } },
+    { id: "sepia", name: "Viraggio seppia", group: "B/N", strength: 100, note: "Argento convertito in solfuro: bruni caldi",
+      mono: [.3, .59, .11], curve: [[0, .02], [.5, .5], [1, .97]], r: [[0, .03], [.5, .56], [1, 1]], g: [[0, .02], [.5, .49], [1, .96]], b: [[0, 0], [.5, .38], [1, .84]],
+      fx: { grain: .2 } },
+    { id: "selenium", name: "Viraggio al selenio", group: "B/N", strength: 100, note: "Ombre melanzana, luci neutre, neri più densi",
+      mono: [.3, .59, .11], curve: [[0, 0], [.25, .21], [.5, .5], [.75, .79], [1, 1]], shadows: [12, -3, 14], highs: [0, 0, -2], fx: { grain: .18 } },
+    { id: "cyanotype", name: "Cianotipia", group: "B/N", strength: 100, note: "Stampa ai sali di ferro: blu di Prussia su carta",
+      mono: [.3, .59, .11], r: [[0, .02], [.5, .2], [1, .9]], g: [[0, .1], [.5, .42], [1, .95]], b: [[0, .22], [.5, .62], [1, .98]], fx: { grain: .22, grainSize: 1.4 } },
+    { id: "lith", name: "Stampa lith", group: "B/N", strength: 100, variable: true, note: "Sviluppo infettivo: neri duri, luci color pesca, grana aspra",
+      mono: [.3, .59, .11], curve: [[0, 0], [.3, .06], [.45, .4], [.6, .66], [1, .94]], r: [[0, 0], [.5, .56], [1, 1]], g: [[0, 0], [.5, .5], [1, .93]], b: [[0, 0], [.5, .42], [1, .8]],
+      fx: { grain: .8, grainSize: 1.8 } },
+
+    /* ---------- Astratti e delicati ---------- */
+    { id: "solar", name: "Solarizzazione", group: "Astratto", strength: 100, note: "Effetto Sabattier: le alte luci si invertono",
+      mono: [.3, .59, .11], curve: x => Math.pow(x < .55 ? x / .55 : (1 - x) / .45 * .88, .9), fx: { grain: .25 } },
+    { id: "aero", name: "Infrarosso a colori", group: "Astratto", strength: 90, note: "Falsi colori: il verde delle piante diventa rosso",
+      matrix: [-.3, 1.9, -.6, .9, 0, .1, 0, .35, .65], curve: [[0, 0], [.25, .22], [.5, .5], [.75, .8], [1, 1]], sat: 1.2,
+      fx: { bloom: .25, grain: .25, grainSize: 1.3 } },
+    { id: "double", name: "Doppia esposizione", group: "Astratto", strength: 85, variable: true, kind: "optic", note: "Due scatti sullo stesso fotogramma" },
+    { id: "pinhole", name: "Foro stenopeico", group: "Astratto", strength: 85, note: "Senza obiettivo: tutto morbido, tutto a fuoco, bordi bui",
+      curve: [[0, .04], [.5, .5], [1, .95]], sat: .9, fx: { soft: .5, bloom: .3, vignette: .55, grain: .3, grainSize: 1.4 } },
+    { id: "plastic", name: "Lente di plastica", group: "Astratto", strength: 85, variable: true, note: "Macchina giocattolo: centro nitido, bordi che si sfaldano",
+      curve: [[0, 0], [.25, .2], [.5, .5], [.75, .82], [1, 1]], sat: 1.22, shadows: [-4, 2, 8],
+      fx: { edgeBlur: .9, fringe: .7, vignette: .6, leak: .2, grain: .3, grainSize: 1.4 } },
+    { id: "veil", name: "Velo di diffusione", group: "Astratto", strength: 80, note: "Filtro diffusore: le luci si allargano, i contorni respirano",
+      curve: [[0, .03], [.5, .51], [1, .98]], fx: { soft: .3, bloom: .6 } },
+    { id: "fringe", name: "Frange cromatiche", group: "Astratto", strength: 80, note: "Aberrazione laterale di un vecchio obiettivo", fx: { fringe: 1 } },
+
+    /* ---------- Difetti di luce e di materia ---------- */
+    { id: "leak", name: "Infiltrazione di luce", group: "Luce", strength: 75, variable: true, note: "Il dorso non tiene: lingue arancio dai bordi", fx: { leak: 1 } },
+    { id: "halation", name: "Alone rosso", group: "Luce", strength: 80, note: "La luce attraversa l'emulsione e torna indietro arrossata", fx: { halation: 1 } },
+    { id: "dust", name: "Polvere e graffi", group: "Materia", strength: 80, variable: true, note: "Negativo mai spolverato, passato troppe volte nel proiettore", fx: { dust: 1 } }
+  ].map(look => ({ strength: 100, variable: false, kind: "film", ...look }));
+
+  /* Ordine di presentazione: prima le pellicole nuove, poi i trattamenti
+     storici, dentro ciascuna famiglia. */
+  const catalog = [...FILM, ...LEGACY].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
+  const byId = Object.fromEntries(catalog.map(p => [p.id, p]));
+  // Trattamenti che producono un'immagine monocromatica: la grana finale si adegua.
+  const isMono = id => !!byId[id] && (!!byId[id].mono && byId[id].id !== "redscale" || ["silver", "street", "moon"].includes(id));
+
+  return { GROUPS, catalog, byId, isMono };
+})();
+
+if (typeof module !== "undefined") module.exports = Looks;

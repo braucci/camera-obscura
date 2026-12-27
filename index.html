@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161616">
+  <meta name="description" content="Camera oscura digitale di Biagio Raucci. Emulazione di pellicole a colori, scadute e in bianco e nero, sviluppo a livelli e stampa ASCII, tutto sul dispositivo.">
+  <meta name="author" content="Biagio Raucci">
+  <meta property="og:title" content="Camera Obscura — Atelier di Biagio Raucci">
+  <meta property="og:description" content="Camera oscura digitale nel browser: pellicole a colori, scadute e in bianco e nero, sviluppo a livelli, cornici e stampa ASCII.">
+  <meta property="og:url" content="https://braucci.github.io/camera-obscura/">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Camera Obscura">
+  <title>Camera Obscura — Atelier di Biagio Raucci</title>
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./demo.js"></script>
+  <script defer src="./core.js"></script>
+  <script defer src="./looks.js"></script>
+  <script defer src="./engine.js"></script>
+  <script defer src="./recipes.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="brand">
+    <span class="emblem" data-icon="aperture"></span>
+    <div>
+      <div class="wordmark">Camera Obscura</div>
+      <div class="byline">Atelier di Biagio Raucci</div>
+    </div>
+  </div>
+  <div class="actions">
+    <button id="help" class="icon border" aria-label="Guida e scorciatoie" title="Guida e scorciatoie"><i data-icon="help"></i></button>
+    <button id="open"><i data-icon="folder"></i><span>Apri foto</span></button>
+    <button id="export" class="primary" disabled><i data-icon="download"></i><span>Esporta</span></button>
+  </div>
+  <input hidden type="file" id="file" accept="image/*">
+  <input hidden type="file" id="recipe-file" accept="application/json,.json">
+</header>
+
+<main class="bench">
+  <section class="table" aria-label="Piano di lavoro">
+
+    <div class="filebar">
+      <div class="file-info"><strong id="filename">Ora blu.jpg</strong><small id="source-size"></small></div>
+      <div class="tools">
+        <button class="icon" id="undo" aria-label="Annulla modifica" title="Annulla (Ctrl/⌘ Z)" disabled><i data-icon="undo"></i></button>
+        <button class="icon" id="redo" aria-label="Ripeti modifica" title="Ripeti (Maiusc Ctrl/⌘ Z)" disabled><i data-icon="redo"></i></button>
+        <span class="divider"></span>
+        <button class="subtle" id="restart" title="Toglie livelli e regolazioni; il ritaglio resta"><i data-icon="reset"></i>Ricomincia</button>
+      </div>
+    </div>
+
+    <div id="viewer">
+      <div id="viewarea">
+        <div class="frame">
+          <div id="stage">
+            <canvas id="photo" aria-label="Anteprima fotografica"></canvas>
+            <canvas id="before" aria-hidden="true"></canvas>
+            <div id="split" role="slider" tabindex="0" aria-label="Divisore del confronto" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span><i data-icon="split"></i></span></div>
+            <span class="tag tag-before">Originale</span>
+            <span class="tag tag-after">Sviluppo</span>
+          </div>
+        </div>
+        <div id="drop">Rilascia qui la fotografia</div>
+      </div>
+      <div class="viewbar">
+        <div class="switcher" role="group" aria-label="Vista">
+          <button data-view="before" aria-pressed="false">Originale</button>
+          <button data-view="after" aria-pressed="true">Sviluppo</button>
+          <button data-view="split" aria-pressed="false">Confronto</button>
+        </div>
+        <div class="tools">
+          <button class="icon" id="minus" aria-label="Riduci anteprima"><i data-icon="minus"></i></button>
+          <button id="zoom" title="Adatta al riquadro">Adatta</button>
+          <button class="icon" id="plus" aria-label="Ingrandisci anteprima"><i data-icon="plus"></i></button>
+          <span class="divider"></span>
+          <button class="icon" id="expand" aria-label="Espandi anteprima" title="Espandi anteprima (F)"><i data-icon="expand"></i></button>
+        </div>
+      </div>
+    </div>
+
+    <section class="library" aria-label="Provini a contatto">
+      <div class="libhead">
+        <h1>Provini a contatto</h1>
+        <div class="tools">
+          <span id="recipe-tools" hidden>
+            <button id="recipe-save" title="Salva lo sviluppo corrente fra le tue ricette"><i data-icon="save"></i><span>Salva sviluppo</span></button>
+            <button id="shuffle" title="Estrae altre tre ricette casuali"><i data-icon="dice"></i><span>Rimescola</span></button>
+            <button class="icon border" id="recipe-import" aria-label="Importa ricette da file" title="Importa ricette da file"><i data-icon="upload"></i></button>
+            <button class="icon border" id="recipe-export" aria-label="Esporta le tue ricette" title="Esporta le tue ricette"><i data-icon="download"></i></button>
+          </span>
+          <button class="icon border" id="prev" aria-label="Provini precedenti"><i data-icon="left"></i></button>
+          <button class="icon border" id="next" aria-label="Provini successivi"><i data-icon="right"></i></button>
+        </div>
+      </div>
+      <div id="categories" role="group" aria-label="Famiglie di trattamenti"></div>
+      <div id="cards" aria-label="Catalogo dei trattamenti"><div class="strip" id="strip"></div></div>
+    </section>
+  </section>
+
+  <aside aria-label="Controlli di sviluppo">
+    <div class="tabs switcher" role="group" aria-label="Pannelli">
+      <button data-tab="light">Luce</button>
+      <button data-tab="film">Pellicola</button>
+      <button data-tab="crop">Formato</button>
+      <button data-tab="ascii">ASCII</button>
+    </div>
+
+    <section class="panel" id="panel-light">
+      <div id="manual"></div>
+      <button id="zero" class="subtle"><i data-icon="reset"></i>Azzera luce e colore</button>
+    </section>
+
+    <section class="panel" id="panel-film" hidden>
+      <div id="film-sliders"></div>
+      <button id="reseed" class="subtle" title="Cambia la disposizione di grana, polvere e infiltrazioni"><i data-icon="dice"></i>Nuova disposizione</button>
+      <div class="group">
+        <label class="field">Cornice<select id="frame"></select></label>
+        <label class="field" id="edge-field" hidden>Scritta di bordo<input id="edge" maxlength="28" autocomplete="off" spellcheck="false"></label>
+        <label class="toggle">Firma<input id="sign-on" type="checkbox" role="switch"></label>
+        <label class="field" id="sign-field" hidden>Testo della firma<input id="signature" maxlength="48" autocomplete="off"></label>
+      </div>
+      <button id="zero-film" class="subtle"><i data-icon="reset"></i>Azzera pellicola</button>
+    </section>
+
+    <section class="panel" id="panel-crop" hidden>
+      <label class="field">Proporzioni
+        <select id="ratio">
+          <option value="original">Originale</option><option>1:1</option><option>4:5</option><option>3:2</option><option>2:3</option>
+          <option>4:3</option><option>3:4</option><option>16:9</option><option>9:16</option><option>21:9</option>
+        </select>
+      </label>
+      <div id="crop-sliders"></div>
+      <div class="row">
+        <button id="rotate" class="subtle"><i data-icon="reset"></i>Ruota di 90°</button>
+        <button id="flip" class="subtle" aria-pressed="false"><i data-icon="flip"></i>Specchia</button>
+      </div>
+      <p class="hint" id="crop-size"></p>
+    </section>
+
+    <section class="panel" id="panel-ascii" hidden>
+      <label class="toggle">Stampa ASCII<input id="ascii-on" type="checkbox" role="switch"></label>
+      <div id="ascii-options">
+        <label class="field">Tavolozza
+          <select id="ascii-palette"><option value="color">Colori della foto</option><option value="mono">Argento</option><option value="amber">Ambra</option><option value="green">Fosforo</option></select>
+        </label>
+        <label class="field">Caratteri
+          <select id="ascii-set"><option value="classic">Classici · .:+#@</option><option value="fine">Incisione · ,;iMW</option><option value="binary">Binari · 01</option></select>
+        </label>
+        <div id="ascii-sliders"></div>
+        <label class="toggle">Fondo chiaro<input id="ascii-light" type="checkbox" role="switch"></label>
+      </div>
+    </section>
+
+    <section class="layers">
+      <div class="subhead">
+        <h2><i data-icon="layers"></i>Livelli <span class="count" id="count">0</span></h2>
+        <button id="purge" class="subtle" hidden title="Elimina i livelli spenti">Elimina gli spenti</button>
+      </div>
+      <div id="stack"></div>
+    </section>
+
+    <details class="histogram">
+      <summary><span><i data-icon="hist"></i>Istogramma</span><i data-icon="down"></i></summary>
+      <canvas id="hist" width="320" height="84" aria-label="Istogramma dei tre canali"></canvas>
+    </details>
+
+    <p class="colophon"><span><i data-icon="lock"></i>Le foto restano sul dispositivo</span><span>v<span id="version"></span> · <a href="https://www.raucci.net" target="_blank" rel="noopener">raucci.net</a></span></p>
+  </aside>
+</main>
+
+<dialog id="dialog">
+  <form id="export-form">
+    <div class="dialoghead"><h2>Esporta fotografia</h2><button type="button" class="icon" data-close aria-label="Chiudi"><i data-icon="close"></i></button></div>
+    <label class="field">Nome del file<input id="export-name" required maxlength="110"></label>
+    <label class="field">Formato file
+      <select id="type"><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select>
+    </label>
+    <label class="field">Risoluzione
+      <select id="resolution">
+        <option value="0">Intera area ritagliata</option><option value="3840">Lato lungo · 3840 px</option>
+        <option value="2048">Lato lungo · 2048 px</option><option value="1080">Lato lungo · 1080 px</option><option value="custom">Personalizzata</option>
+      </select>
+    </label>
+    <label class="field" id="custom-field" hidden>Lato lungo in pixel<input id="custom-size" type="number" min="1" step="1" required></label>
+    <div id="quality-wrap"></div>
+    <p id="out-size" class="hint"></p>
+    <button class="primary full" id="save" type="submit"><i data-icon="download"></i>Salva fotografia</button>
+    <p id="feedback" role="status"></p>
+    <a id="download" hidden>Apri o scarica il file</a>
+  </form>
+</dialog>
+
+<dialog id="recipe-dialog">
+  <form id="recipe-form">
+    <div class="dialoghead"><h2>Salva fra le tue ricette</h2><button type="button" class="icon" data-close aria-label="Chiudi"><i data-icon="close"></i></button></div>
+    <label class="field">Nome della ricetta<input id="recipe-name" required maxlength="40" autocomplete="off"></label>
+    <p class="hint">Vengono salvati livelli accesi, luce e pellicola. Il ritaglio resta fuori: la ricetta si adatta a qualsiasi foto.</p>
+    <button class="primary full" type="submit"><i data-icon="save"></i>Salva ricetta</button>
+  </form>
+</dialog>
+
+<dialog id="help-dialog">
+  <div class="dialoghead"><h2>Come si lavora qui</h2><button type="button" class="icon" data-close aria-label="Chiudi"><i data-icon="close"></i></button></div>
+  <ul class="tips">
+    <li>Tocca un provino per aggiungere il trattamento, toccalo di nuovo per spegnerlo. I livelli si sommano dal basso verso l’alto.</li>
+    <li>Tieni premuto sulla foto per rivedere l’originale; in <em>Confronto</em> trascina il divisore.</li>
+    <li>Doppio clic sul nome di un cursore lo riporta al valore di partenza.</li>
+    <li>In <em>Ricette</em> salvi lo sviluppo corrente e lo ritrovi su ogni foto; il file delle ricette si porta da un dispositivo all’altro.</li>
+  </ul>
+  <dl class="keys">
+    <div><dt><kbd>Ctrl/⌘</kbd> <kbd>Z</kbd></dt><dd>Annulla · con <kbd>Maiusc</kbd> ripete</dd></div>
+    <div><dt><kbd>Ctrl/⌘</kbd> <kbd>O</kbd></dt><dd>Apri una foto</dd></div>
+    <div><dt><kbd>Ctrl/⌘</kbd> <kbd>S</kbd></dt><dd>Esporta</dd></div>
+    <div><dt><kbd>O</kbd> tenuto premuto</dt><dd>Mostra l’originale</dd></div>
+    <div><dt><kbd>C</kbd></dt><dd>Confronto a tendina</dd></div>
+    <div><dt><kbd>F</kbd></dt><dd>Anteprima a tutto schermo</dd></div>
+    <div><dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Ingrandisci, riduci, adatta</dd></div>
+  </dl>
+</dialog>
+
+<div id="notice" role="status" aria-live="polite"></div>
+</body>
+</html>

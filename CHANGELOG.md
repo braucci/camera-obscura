@@ -1,0 +1,49 @@
+# Registro delle modifiche
+
+Il progetto segue il versionamento semantico.
+
+## 2.0.0 — 27 dicembre 2026
+
+### Pellicole e trattamenti
+
+- Motore di emulazione delle pellicole guidato dai dati (`looks.js`): curve tonali per canale con interpolazione monotona, matrice di incrocio dei canali, viraggio di ombre e luci, saturazione.
+- 32 nuovi trattamenti, per un totale di 52: nove pellicole a colori, cinque scadute o maltrattate, otto in bianco e nero, sette astratti e delicati, tre difetti di luce e di materia.
+- Nuova famiglia **Scadute** e nuova famiglia **Astratto**.
+- Grana rifatta: dipende dalla luminosità, è cromatica sul colore e monocromatica sul bianco e nero, ha dimensione regolabile e mantiene lo stesso aspetto in anteprima e nel file esportato.
+- Alonatura rossa, diffusione delle alte luci, velo chimico, infiltrazioni di luce, polvere e graffi, aberrazione cromatica, sfocatura dei bordi, doppia esposizione.
+- Pannello **Pellicola**: finitura applicata a tutto lo sviluppo, cornici (margine bianco, portanegativi limato, striscia 35 mm, medio formato, istantanea), scritta di bordo e firma.
+- Dodici nuove famiglie di ricette casuali costruite sulle pellicole.
+
+### Interfaccia e usabilità
+
+- Nuova veste grafica: superfici neutre, caratteri Fraunces, Space Grotesk e JetBrains Mono inclusi nel progetto, libreria presentata come foglio di provini a contatto.
+- Su schermo ampio tutto resta in vista senza scorrere la pagina; su telefono la foto resta agganciata in alto mentre si regolano i cursori.
+- Confronto a tendina fra originale e sviluppo; originale a comparsa tenendo premuto sulla foto o il tasto O.
+- Livelli e storia dei filtri riuniti in un solo elenco: casella per accendere e spegnere, cestino per eliminare. Riaccendere un trattamento spento non crea più un doppione.
+- Cursori bipolari con riempimento dal centro, azzeramento con doppio clic, anteprima in bozza durante il trascinamento.
+- Ricette personali salvate nel browser, con esportazione e importazione su file.
+- Formato: raddrizzamento fino a ±15° e specchio orizzontale. Luce: nuovo cursore Tinta.
+- Scorciatoie da tastiera, guida rapida, apertura per incolla, zoom con Ctrl/⌘ e rotella, trascinamento dell’anteprima ingrandita, istogramma dei tre canali.
+- Preferenze ricordate: scritta di bordo, firma, formato, risoluzione e qualità di esportazione.
+- Icona dell’app e manifesto per l’installazione sulla schermata Home.
+
+### Correzioni
+
+- La grana della prima versione era calcolata su una griglia fissa di 1350 px: nei file più grandi diventava a blocchi quadrati e non corrispondeva all’anteprima.
+- `lastSequence` non era definito nello stato neutro.
+- Il lato lungo scelto in esportazione ora comprende la cornice e non viene mai superato per arrotondamento.
+
+### Progetto
+
+- Codice riscritto in forma leggibile e commentata; nucleo matematico separato (`core.js`) con dodici prove automatiche eseguibili con Node.
+- Aggiunti licenza MIT, `package.json`, `.gitignore`, documentazione tecnica.
+
+### Cosa cambia per chi usava la 1.0.0
+
+- La grana di **Grana di strada** e **Stampa materica** usa il nuovo modello e ha un aspetto diverso.
+- I cursori Grana e Vignettatura sono passati dal pannello Luce al pannello Pellicola e ora agiscono dopo i livelli.
+- Il pannello Storia filtri non esiste più: le sue caselle sono nell’elenco Livelli.
+
+## 1.0.0
+
+Prima versione: venti trattamenti, sviluppo a livelli, ricette casuali, stampa ASCII, ritaglio, esportazione.

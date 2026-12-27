@@ -1,0 +1,14 @@
+{
+  "name": "camera-obscura",
+  "version": "2.0.0",
+  "description": "Camera oscura digitale nel browser: emulazione di pellicole a colori, scadute e in bianco e nero, sviluppo a livelli, cornici e stampa ASCII.",
+  "author": "B. Raucci",
+  "license": "MIT",
+  "homepage": "https://braucci.github.io/camera-obscura/",
+  "repository": { "type": "git", "url": "https://github.com/braucci/camera-obscura.git" },
+  "private": true,
+  "scripts": {
+    "test": "node test/core.test.js",
+    "start": "python3 -m http.server 8000"
+  }
+}
