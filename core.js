@@ -6,7 +6,7 @@
  * (vedi test/core.test.js), senza bisogno di un browser.
  */
 const Core = (() => {
-  const VERSION = "2.0.0";
+  const VERSION = "2.1.0";
 
   const clamp = (n, lo = 0, hi = 255) => (n < lo ? lo : n > hi ? hi : n);
   const smooth = t => t * t * (3 - 2 * t);

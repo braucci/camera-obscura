@@ -26,6 +26,7 @@
     hist: '<path d="M3 4v15h18M6 16v-4m3 4V8m3 8V5m3 11v-6m3 6v-3"/>', lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>', trash: '<path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13"/>',
     flip: '<path d="M12 3v18M9 7 4 12l5 5zM15 7l5 5-5 5z"/>', split: '<path d="m9 7-5 5 5 5m6-10 5 5-5 5"/>',
+    turn: '<rect x="8.5" y="3" width="8" height="13" rx="1.5" transform="rotate(-14 12.5 9.5)"/><path d="M4 13a8.5 8.5 0 0 0 9 8m-3-2.6L13 21l-2.6 2.6"/>',
     help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.3a2.8 2.8 0 1 1 4 2.6c-.9.5-1.3 1-1.3 2.1m0 3v.2"/>',
     dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><g fill="currentColor" stroke="none"><circle cx="8" cy="8" r="1.25"/><circle cx="16" cy="8" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="8" cy="16" r="1.25"/><circle cx="16" cy="16" r="1.25"/></g>'
   };
@@ -38,7 +39,7 @@
   /* Preferenze personali, conservate nel browser                        */
   /* ------------------------------------------------------------------ */
   const PREF_KEY = "camera-obscura";
-  const prefs = { edge: "RAUCCI 400", signature: "Biagio Raucci", sign: false, type: "image/jpeg", resolution: "0", quality: 92, recipes: [] };
+  const prefs = { edge: "RAUCCI 400", signature: "Biagio Raucci", sign: false, type: "image/jpeg", resolution: "0", quality: 92, grow: true, recipes: [] };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || "{}")); } catch (e) { /* archivio non disponibile: si lavora senza */ }
   if (!Array.isArray(prefs.recipes)) prefs.recipes = [];
   function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) { /* idem */ } }
@@ -55,7 +56,7 @@
     return s;
   }
   let state = freshState(), img = null, fileName = "", loadSequence = 0, thumbSequence = 0;
-  let before = [], after = [], view = "after", peek = false, split = 50, sheet = "Tutti", zoom = 1;
+  let before = [], after = [], view = "after", peek = false, split = 50, sheet = "Tutti", zoom = 1, tab = "sheet";
   let raf = 0, draftPending = false, settleTimer = 0, noticeTimer = 0, thumbTimer = 0, outputURL = null, working = false;
   const thumbs = new Map(), controls = [];
 
@@ -91,12 +92,13 @@
       input.setAttribute("aria-valuetext", out.textContent); row.classList.toggle("moved", v !== def);
     }
     let captured = false;
+    if (history) input.addEventListener("pointerdown", () => grip(row));
     function change(v, draft) {
       if (history && !captured) { remember(); captured = true; }
       set(v); paint(); update();
       if (history) { if (view === "before") { view = "after"; syncView(); } schedule(draft); }
     }
-    input.oninput = () => change(Number(input.value), true);
+    input.oninput = () => { change(Number(input.value), true); if (history) lift(); };
     input.onchange = input.onblur = () => { if (captured) { captured = false; if (history) schedule(false); } };
     row.ondblclick = e => { if (e.target === input || get() === def) return; e.preventDefault(); change(def, false); captured = false; };
     line.title = "Doppio clic per azzerare";
@@ -114,10 +116,10 @@
     ["high", "Alte luci", -100, 100, signed], ["shadow", "Ombre", -100, 100, signed], ["sharp", "Nitidezza", 0, 100, pct], ["blur", "Sfocatura", 0, 100, pct]
   ];
   const advanced = document.createElement("details"); advanced.className = "advanced";
-  advanced.innerHTML = "<summary>Altre regolazioni<i>" + icon("down") + "</i></summary>";
+  advanced.innerHTML = "<summary>Altre regolazioni<i>" + icon("down") + "</i></summary><div class='fields'></div>";
+  const mainLight = document.createElement("div"); mainLight.className = "fields"; $("manual").append(mainLight, advanced);
   manual.forEach(([k, label, min, max, format], i) => {
-    if (i === 5) $("manual").append(advanced);
-    slider(i < 5 ? $("manual") : advanced, { label, min, max, format }, { get: () => state.light[k], set: v => (state.light[k] = v) });
+    slider(i < 5 ? mainLight : advanced.lastElementChild, { label, min, max, format }, { get: () => state.light[k], set: v => (state.light[k] = v) });
   });
   $("zero").onclick = () => mutate(() => (state.light = D.blank().light));
 
@@ -155,12 +157,14 @@
   slider($("ascii-sliders"), { label: "Densità", min: 24, max: 300, format: v => v + " colonne", def: 175 }, { get: () => asciiSettings().cols, set: v => (asciiSettings().cols = v) });
   for (const [id, key, prop] of [["ascii-palette", "palette", "value"], ["ascii-set", "set", "value"], ["ascii-light", "light", "checked"]])
     $(id).onchange = () => mutate(() => (asciiSettings()[key] = $(id)[prop]));
-  $("ascii-on").onchange = () => toggleLayer("ascii");
 
-  const TABS = ["light", "film", "crop", "ascii"];
+  const TABS = ["sheet", "light", "film", "crop", "layers"];
   function selectTab(name) {
+    tab = name;
     document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === name));
     for (const n of TABS) $("panel-" + n).hidden = n !== name;
+    if (name === "sheet" || name === "layers") syncLayers(); // i due pannelli mostrano gli stessi cursori
+    if (name === "light") histogram($("photo"));
   }
   document.querySelectorAll("[data-tab]").forEach(b => (b.onclick = () => selectTab(b.dataset.tab)));
 
@@ -183,7 +187,7 @@
       // con le sue regolazioni invece di crearne un doppione.
       const parked = [...state.layers].reverse().find(l => l.id === id);
       if (parked) parked.enabled = true; else recordLayer(newLayer(id), "Provini");
-      if (id === "ascii") selectTab("ascii");
+      if (id === "ascii") selectTab("layers"); // lì stanno le sue opzioni
     });
   }
   function button(label, glyph, action) {
@@ -196,7 +200,7 @@
     host.replaceChildren(); $("count").textContent = active.length; $("purge").hidden = active.length === state.layers.length;
     if (!state.layers.length) {
       const p = document.createElement("p"); p.className = "empty";
-      p.textContent = "Nessun livello. Tocca un provino per cominciare."; host.append(p);
+      p.textContent = "Nessun livello. Scegli un trattamento nei Provini."; host.append(p);
     }
     const last = state.layers.length - 1;
     [...state.layers].reverse().forEach(l => {
@@ -228,6 +232,15 @@
       host.append(wrap);
       if (String(l.sequence) === focusId) eye.focus({ preventScroll: true });
     });
+    syncQuick(active);
+  }
+  /* Sotto i provini resta a portata di mano l'intensità del livello acceso
+     più in alto: si sceglie e si dosa senza cambiare pannello. */
+  function syncQuick(active) {
+    const host = $("quick"), l = active[active.length - 1]; host.replaceChildren(); host.hidden = !l; if (!l) return;
+    const def = D.byId[l.id];
+    slider(host, { label: def.name, min: 0, max: 100, format: pct, def: def.strength }, { get: () => l.strength, set: v => (l.strength = v), refresh: false });
+    if (def.variable) { const b = button("Nuova variante di " + def.name, "dice", () => mutate(() => (l.seed = seed()))); b.disabled = !l.variation; host.append(b); }
   }
   $("purge").onclick = () => mutate(() => (state.layers = activeLayers()));
   $("restart").onclick = () => mutate(() => {
@@ -240,62 +253,167 @@
   /* ------------------------------------------------------------------ */
   function syncView() {
     document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view));
+    for (const id of ["compare", "solo-compare"]) $(id).setAttribute("aria-pressed", view === "split");
     $("stage").dataset.view = peek ? "peek" : view;
     $("stage").style.setProperty("--split", split + "%"); $("split").setAttribute("aria-valuenow", Math.round(split));
   }
   function setView(v) { view = v; syncView(); schedule(); }
+  const toggleSplit = () => setView(view === "split" ? "after" : "split");
+  $("compare").onclick = $("solo-compare").onclick = toggleSplit;
   document.querySelectorAll("[data-view]").forEach(b => (b.onclick = () => setView(b.dataset.view)));
   function setPeek(on) { if (peek === on || view !== "after") return; peek = on; syncView(); if (on) schedule(); }
 
-  // Trascinamento sulla foto: divisore in confronto, scorrimento se ingrandita,
-  // altrimenti «tieni premuto per vedere l'originale».
-  let drag = null, holdTimer = 0;
-  $("stage").addEventListener("pointerdown", e => {
-    if (e.button) return;
-    const area = $("viewarea");
-    if (view === "split") { drag = { kind: "split" }; moveSplit(e); }
-    else if (zoom > 1 && e.pointerType === "mouse") drag = { kind: "pan", x: e.clientX, y: e.clientY, left: area.scrollLeft, top: area.scrollTop };
-    else { drag = { kind: "hold", x: e.clientX, y: e.clientY }; holdTimer = setTimeout(() => setPeek(true), e.pointerType === "mouse" ? 180 : 260); }
-    if (drag.kind !== "hold") { $("stage").setPointerCapture(e.pointerId); e.preventDefault(); }
+  /* ------------------------------------------------------------------ */
+  /* Disposizione: la foto prima di tutto                                */
+  /* ------------------------------------------------------------------ */
+  /* La finestra contiene una barra, la foto e una sola colonna di strumenti.
+     La colonna sta a lato oppure in basso: si calcola l'area che la foto
+     avrebbe nei due casi e si sceglie la maggiore. La scelta si rifà solo
+     all'apertura di una foto o al cambio di finestra, mai durante il lavoro. */
+  const app = $("app"), area = $("viewarea"), coarse = matchMedia("(pointer: coarse)");
+  const SHEET_MIN = 232; // altezza minima degli strumenti quando stanno in basso
+  let solo = false, turned = false, live = null;
+  const aspect = () => { const [w, h] = D.dimensions(img, state, 2000); return w / h; };
+  const fitted = (w, h, a) => { const k = Math.min(w, h * a); return k > 0 ? k * k / a : 0; }; // area dell'immagine adattata a w × h
+  const margin = () => (solo || live || Math.min(innerWidth, innerHeight) < 600 ? 0 : 12);
+  function arrange(decide = false) {
+    if (!img) return;
+    const W = app.clientWidth, H = app.clientHeight - (solo ? 0 : $("bar").offsetHeight), a = aspect();
+    const side = W >= 1300 ? 320 : W >= 900 ? 288 : 264, m = margin() * 2;
+    if (decide) app.dataset.dock = W < 600 ? "bottom" : app.clientHeight < 480 ? "side" : fitted(W - side - m, H - m, a) >= fitted(W - m, H - SHEET_MIN - m, a) ? "side" : "bottom";
+    // In basso gli strumenti prendono tutto e solo lo spazio che la foto, a piena larghezza, lascia libero.
+    const sheetHeight = Math.max(SHEET_MIN, Math.min(H * 0.62, H - ((W - m) / a + m)));
+    app.style.setProperty("--side", side + "px"); app.style.setProperty("--sheet", Math.round(sheetHeight) + "px");
+    app.dataset.sheet = app.dataset.dock === "bottom" && sheetHeight < 330 ? "strip" : "grid";
+    if (solo) $("solo-turn").hidden = !coarse.matches || turnGain() < 1.3;
+    fit();
+  }
+  function fit() {
+    if (!img) return;
+    const m = margin() * 2, aw = area.clientWidth - m, ah = area.clientHeight - m, a = turned ? 1 / aspect() : aspect();
+    const w = Math.max(1, Math.min(aw, ah * a) * zoom), h = Math.max(1, w / a), t = $("turn").style, s = $("stage").style;
+    t.width = w + "px"; t.height = h + "px";
+    s.width = (turned ? h : w) + "px"; s.height = (turned ? w : h) + "px";
+    s.transform = turned ? "translate(-50%, -50%) rotate(90deg)" : "translate(-50%, -50%)";
+    $("zoom").textContent = zoom === 1 ? "Adatta" : Math.round(zoom * 100) + "%"; $("minus").disabled = zoom <= 1; $("plus").disabled = zoom >= 5;
+    area.classList.toggle("zoomed", zoom > 1);
+  }
+  // Passaggio morbido fra due disposizioni: si misura prima e dopo e si anima la differenza.
+  function glide(change) {
+    const box = $("turn"), from = box.getBoundingClientRect(); change(); const to = box.getBoundingClientRect();
+    if (!from.width || !to.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    box.animate([{ transform: `translate(${from.left + from.width / 2 - to.left - to.width / 2}px, ${from.top + from.height / 2 - to.top - to.height / 2}px) scale(${from.width / to.width})` }, { transform: "none" }], { duration: 230, easing: "cubic-bezier(.2,.7,.2,1)" });
+  }
+
+  /* Cursore in mano: se a tutta finestra la foto crescerebbe di almeno un
+     terzo, gli strumenti si dissolvono e resta solo il cursore che si muove. */
+  let gripped = null, liftTimer = 0;
+  function grip(row) { gripped = row; clearTimeout(liftTimer); }
+  function lift() {
+    if (!gripped || live || solo || !prefs.grow || zoom > 1) return;
+    const box = $("turn").getBoundingClientRect(), full = fitted(app.clientWidth, app.clientHeight, aspect());
+    if (full < box.width * box.height * 1.33) return;
+    live = gripped; live.classList.add("held"); glide(() => { app.classList.add("live"); fit(); });
+  }
+  function release() {
+    if (!gripped) return;
+    gripped = null; clearTimeout(liftTimer);
+    if (live) liftTimer = setTimeout(() => { live.classList.remove("held"); live = null; glide(() => { app.classList.remove("live"); fit(); }); schedule(); }, 420);
+  }
+  for (const type of ["pointerup", "pointercancel", "touchend", "blur"]) window.addEventListener(type, release);
+
+  /* Solo foto: nessun comando, schermo intero dove il browser lo permette.
+     Su uno schermo a tocco, se la foto è orizzontale e lo schermo verticale
+     (o viceversa), la si gira di 90°: basta ruotare il dispositivo. */
+  let idleTimer = 0;
+  const turnGain = () => { const a = aspect(), W = app.clientWidth, H = app.clientHeight; return fitted(W, H, 1 / a) / fitted(W, H, a); };
+  function wake() { app.classList.remove("idle"); clearTimeout(idleTimer); if (solo) idleTimer = setTimeout(() => app.classList.add("idle"), 2600); }
+  function setSolo(on) {
+    if (on === solo || !img) return;
+    glide(() => { solo = on; zoom = 1; app.classList.toggle("solo", on); turned = on && coarse.matches && turnGain() >= 1.3; $("solo-turn").setAttribute("aria-pressed", turned); arrange(); });
+    const root = document.documentElement;
+    if (on && root.requestFullscreen) root.requestFullscreen().catch(() => {}); // rifiutato: resta a tutta finestra
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    wake(); schedule(); (on ? $("solo-exit") : $("solo")).focus({ preventScroll: true });
+  }
+  $("solo").onclick = () => setSolo(true); $("solo-exit").onclick = () => setSolo(false);
+  $("solo-turn").onclick = () => { turned = !turned; $("solo-turn").setAttribute("aria-pressed", turned); fit(); schedule(); wake(); };
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) setSolo(false); });
+  app.addEventListener("pointermove", wake); app.addEventListener("pointerdown", wake); app.addEventListener("keydown", wake);
+
+  /* ---------- Zoom e gesti sulla foto ---------- */
+  function zoomAt(z, x, y) { // il punto sotto il dito o il cursore resta fermo
+    const before = $("turn").getBoundingClientRect(), fx = (x - before.left) / before.width, fy = (y - before.top) / before.height;
+    zoom = Math.min(5, Math.max(1, z)); if (zoom < 1.03) zoom = 1; fit();
+    const now = $("turn").getBoundingClientRect();
+    area.scrollLeft += now.left + fx * now.width - x; area.scrollTop += now.top + fy * now.height - y; refine();
+  }
+  function zoomTo(z) { const r = area.getBoundingClientRect(); zoomAt(z, r.left + r.width / 2, r.top + r.height / 2); }
+  let refineTimer = 0; // la resa alla nuova scala arriva quando il gesto si ferma
+  function refine() { clearTimeout(refineTimer); refineTimer = setTimeout(() => schedule(), 170); }
+  $("plus").onclick = () => zoomTo(zoom * 1.5); $("minus").onclick = () => zoomTo(zoom / 1.5); $("zoom").onclick = () => zoomTo(1);
+  area.addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(zoom * Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * 0.01), e.clientX, e.clientY); } }, { passive: false });
+  // Safari su Mac segnala il pizzico sul trackpad con eventi propri.
+  let gestureZoom = 1;
+  area.addEventListener("gesturestart", e => { e.preventDefault(); gestureZoom = zoom; });
+  area.addEventListener("gesturechange", e => { e.preventDefault(); if (!fingers.size) zoomAt(gestureZoom * e.scale, e.clientX, e.clientY); });
+
+  // Un dito: divisore, spostamento o «tieni premuto». Due dita: zoom e spostamento.
+  const fingers = new Map(); let drag = null, holdTimer = 0, lastTap = null;
+  const span = () => { const [p, q] = [...fingers.values()]; return { d: Math.max(1, Math.hypot(p.x - q.x, p.y - q.y)), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
+  const splitAt = e => { const r = $("photo").getBoundingClientRect(); return turned ? (e.clientY - r.top) / r.height * 100 : (e.clientX - r.left) / r.width * 100; };
+  function moveSplit(e) { split = Math.max(0, Math.min(100, splitAt(e))); syncView(); }
+  area.addEventListener("pointerdown", e => {
+    if (e.button || !img) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { area.setPointerCapture(e.pointerId); } catch (err) { /* puntatore già rilasciato */ }
+    clearTimeout(holdTimer);
+    if (fingers.size === 2) { setPeek(false); drag = { kind: "pinch", zoom, ...span() }; return; }
+    if (fingers.size > 2) return;
+    const r = $("photo").getBoundingClientRect(), near = Math.abs(splitAt(e) - split) / 100 * (turned ? r.height : r.width) < 30;
+    if (view === "split" && (zoom === 1 || near)) { drag = { kind: "split", x: e.clientX, y: e.clientY, t: e.timeStamp }; moveSplit(e); }
+    else { drag = { kind: "hold", x: e.clientX, y: e.clientY, t: e.timeStamp }; holdTimer = setTimeout(() => setPeek(true), e.pointerType === "mouse" ? 200 : 280); }
   });
-  function moveSplit(e) { const r = $("photo").getBoundingClientRect(); split = Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)); syncView(); }
-  $("stage").addEventListener("pointermove", e => {
-    if (!drag) return;
-    if (drag.kind === "split") moveSplit(e);
-    else if (drag.kind === "pan") { const area = $("viewarea"); area.scrollLeft = drag.left - (e.clientX - drag.x); area.scrollTop = drag.top - (e.clientY - drag.y); }
-    else if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) { clearTimeout(holdTimer); setPeek(false); }
+  area.addEventListener("pointermove", e => {
+    const f = fingers.get(e.pointerId); if (!f || !drag) return;
+    const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+    if (drag.kind === "pinch") {
+      if (fingers.size < 2) return;
+      const s = span(); zoomAt(drag.zoom * s.d / drag.d, s.x, s.y); area.scrollLeft -= s.x - drag.x; area.scrollTop -= s.y - drag.y; drag.x = s.x; drag.y = s.y;
+    } else if (drag.kind === "split") moveSplit(e);
+    else if (drag.kind === "pan") { area.scrollLeft -= dx; area.scrollTop -= dy; }
+    else if (!peek && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
+      clearTimeout(holdTimer); drag.kind = zoom > 1 ? "pan" : "none";
+      if (zoom > 1) { area.scrollLeft -= e.clientX - drag.x; area.scrollTop -= e.clientY - drag.y; } // recupera i primi pixel, usati per riconoscere il gesto
+    }
   });
-  const endDrag = () => { clearTimeout(holdTimer); drag = null; setPeek(false); };
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) $("stage").addEventListener(type, endDrag);
-  $("stage").addEventListener("contextmenu", e => e.preventDefault());
+  function lifted(e) {
+    if (!fingers.delete(e.pointerId)) return;
+    clearTimeout(holdTimer);
+    const tap = drag && drag.kind === "hold" && !peek && e.type === "pointerup" && e.timeStamp - drag.t < 260;
+    setPeek(false);
+    if (tap && lastTap && e.timeStamp - lastTap.t < 340 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { lastTap = null; zoomAt(zoom > 1 ? 1 : 2.5, e.clientX, e.clientY); }
+    else lastTap = tap ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
+    drag = null;
+  }
+  for (const type of ["pointerup", "pointercancel"]) area.addEventListener(type, lifted);
+  area.addEventListener("contextmenu", e => e.preventDefault());
   $("split").addEventListener("keydown", e => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") { split = Math.max(0, Math.min(100, split + (e.key === "ArrowLeft" ? -2 : 2))); syncView(); e.preventDefault(); }
   });
-
-  function fit() {
-    const area = $("viewarea"), c = $("photo"); if (!img || !c.width) return;
-    const pad = window.innerWidth <= 760 ? 16 : 36, aw = area.clientWidth - pad, ah = area.clientHeight - pad;
-    const k = Math.min(aw / c.width, ah / c.height) * zoom, w = Math.max(1, c.width * k), h = Math.max(1, c.height * k);
-    c.style.width = w + "px"; c.style.height = h + "px";
-    $("zoom").textContent = zoom === 1 ? "Adatta" : Math.round(zoom * 100) + "%"; $("minus").disabled = zoom <= 1; $("plus").disabled = zoom >= 4;
-    $("stage").classList.toggle("zoomed", zoom > 1);
-  }
-  function zoomTo(z) { zoom = Math.min(4, Math.max(1, z)); fit(); schedule(); }
-  $("plus").onclick = () => zoomTo(zoom * 1.5); $("minus").onclick = () => zoomTo(zoom / 1.5); $("zoom").onclick = () => zoomTo(1);
-  $("viewarea").addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomTo(zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2)); } }, { passive: false });
-  function expand() {
-    const on = $("viewer").classList.toggle("expanded"); $("expand").innerHTML = icon(on ? "collapse" : "expand");
-    $("expand").setAttribute("aria-label", on ? "Riduci anteprima a finestra" : "Espandi anteprima"); $("expand").title = $("expand").getAttribute("aria-label") + " (F)";
-    fit(); schedule();
-  }
-  $("expand").onclick = expand;
-  window.addEventListener("resize", () => { fit(); schedule(); pageButtons(); });
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    if (!img) return;
+    if (solo) { turned = coarse.matches && turnGain() >= 1.3; $("solo-turn").setAttribute("aria-pressed", turned); }
+    // La tastiera a schermo riduce la finestra ma non deve spostare gli strumenti.
+    arrange(!/^(INPUT|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.type === "range");
+    clearTimeout(resizeTimer); resizeTimer = setTimeout(() => schedule(), 120);
+  });
 
   /* ------------------------------------------------------------------ */
   /* Anteprima                                                           */
   /* ------------------------------------------------------------------ */
   function histogram(c) {
-    const target = $("hist"); if (!target.parentElement.open || !c.width) return;
+    const target = $("hist"); if (!target.parentElement.open || tab !== "light" || !c.width) return;
     const s = D.surface(220, 120), g = D.ctx(s); g.drawImage(c, 0, 0, s.width, s.height);
     const data = g.getImageData(0, 0, s.width, s.height).data, bins = 128, counts = [0, 1, 2].map(() => new Float32Array(bins));
     for (let i = 0; i < data.length; i += 4) for (let ch = 0; ch < 3; ch++) counts[ch][data[i + ch] >> 1]++;
@@ -323,15 +441,15 @@
   function paintPreview() {
     raf = 0;
     try {
-      const full = Math.min(2250, Math.max(850, Math.ceil($("viewarea").clientWidth * zoom * Math.min(devicePixelRatio || 1, 1.35))));
-      const max = draftPending ? Math.min(full, 1000) : full, p = $("photo");
+      const shown = Math.max($("turn").offsetWidth, $("turn").offsetHeight) * Math.min(devicePixelRatio || 1, 2);
+      const full = Math.round(Math.min(2600, Math.max(850, shown))), max = draftPending ? Math.min(full, 1100) : full, p = $("photo");
       const c = D.render(img, state, max, view === "before");
       p.width = c.width; p.height = c.height; D.ctx(p).drawImage(c, 0, 0); D.release(c);
       if (view === "split" || peek) { // l'originale si ricalcola solo se cambiano ritaglio, cornice o scala
         const key = max + "|" + JSON.stringify(state.crop) + "|" + state.film.frame, b = $("before");
         if (key !== beforeKey || b.width !== p.width) { const o = D.render(img, state, max, true); b.width = o.width; b.height = o.height; D.ctx(b).drawImage(o, 0, 0); D.release(o); beforeKey = key; }
       }
-      fit(); histogram(p);
+      histogram(p);
     } catch (e) { console.error(e); announce("Anteprima non disponibile per questa immagine."); }
   }
 
@@ -365,11 +483,8 @@
       card.querySelector(".shot-btn").setAttribute("aria-pressed", on);
     });
   }
-  function pageButtons() { const el = $("cards"); $("prev").disabled = el.scrollLeft < 2; $("next").disabled = el.scrollLeft + el.clientWidth >= el.scrollWidth - 3; }
-  function slideCards(dir) { const el = $("cards"); el.scrollBy({ left: dir * el.clientWidth * 0.82, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
-  $("prev").onclick = () => slideCards(-1); $("next").onclick = () => slideCards(1); $("cards").addEventListener("scroll", pageButtons, { passive: true });
-  // La rotella verticale scorre la striscia in orizzontale, come si sfoglia un rullino.
-  $("cards").addEventListener("wheel", e => { if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("cards").scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  // Nella striscia orizzontale la rotella verticale scorre di lato, come si sfoglia un rullino.
+  $("cards").addEventListener("wheel", e => { if (app.dataset.sheet === "strip" && !e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("cards").scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 
   function cover(target, source) { // riempie il provino tagliando al centro
     const g = D.ctx(target), w = source.naturalWidth || source.width, h = source.naturalHeight || source.height, k = Math.max(target.width / w, target.height / h);
@@ -377,7 +492,7 @@
   }
   function buildCards() {
     clearTimeout(thumbTimer); clearTimeout(recipeTimer); ++thumbSequence;
-    $("strip").replaceChildren(); $("cards").scrollLeft = 0; $("recipe-tools").hidden = sheet !== "Ricette";
+    $("strip").replaceChildren(); $("cards").scrollLeft = 0; $("cards").scrollTop = 0; $("recipe-tools").hidden = sheet !== "Ricette";
     if (sheet === "Ricette") buildRecipes();
     else {
       D.catalog.filter(p => sheet === "Tutti" || p.group === sheet).forEach((def, i) => {
@@ -386,7 +501,6 @@
       });
       syncCardStatus(); buildThumbs();
     }
-    requestAnimationFrame(pageButtons);
   }
   // I provini si sviluppano uno alla volta, lasciando respirare l'interfaccia.
   function buildThumbs() {
@@ -490,10 +604,10 @@
     historyButtons(); syncView(); controls.forEach(fn => fn()); syncCrop();
     const a = asciiSettings(), f = state.film;
     $("ratio").value = state.crop.ratio; $("ascii-palette").value = a.palette; $("ascii-set").value = a.set; $("ascii-light").checked = a.light;
-    $("ascii-on").checked = activeLayers().some(l => l.id === "ascii"); $("ascii-options").hidden = !$("ascii-on").checked;
+    $("ascii-options").hidden = !activeLayers().some(l => l.id === "ascii");
     $("frame").value = f.frame; $("edge").value = f.edge; $("edge-field").hidden = !["135", "120"].includes(f.frame);
     $("sign-on").checked = f.sign; $("signature").value = f.signature; $("sign-field").hidden = !f.sign;
-    syncLayers(); syncCardStatus(); refreshRecipes(); schedule();
+    syncLayers(); syncCardStatus(); refreshRecipes(); arrange(); schedule();
   }
 
   /* ------------------------------------------------------------------ */
@@ -509,15 +623,15 @@
       if (demo) { const l = newLayer("tungsten", 307); l.strength = 70; recordLayer(l, "foto dimostrativa"); state.film.grain = 12; }
       before = []; after = []; zoom = 1; view = "after"; peek = false; beforeKey = ""; thumbs.forEach(D.release); thumbs.clear();
       $("filename").textContent = name; $("source-size").textContent = pic.naturalWidth + " × " + pic.naturalHeight + " px"; $("export").disabled = false;
-      syncAll(); buildCards(); if (!demo) announce("Fotografia aperta");
+      syncAll(); arrange(true); buildCards(); if (!demo) announce("Fotografia aperta");
     } catch (e) { if (serial === loadSequence) announce("Formato non leggibile. Prova con una foto JPEG, PNG o WebP."); }
     finally { if (source.startsWith("blob:")) URL.revokeObjectURL(source); }
   }
   const openFile = f => { if (f) loadImage(URL.createObjectURL(f), f.name); };
   $("open").onclick = () => $("file").click(); $("file").onchange = e => { openFile(e.target.files[0]); e.target.value = ""; };
-  window.addEventListener("dragover", e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); $("viewer").classList.add("dragging"); } });
-  window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("viewer").classList.remove("dragging"); });
-  window.addEventListener("drop", e => { e.preventDefault(); $("viewer").classList.remove("dragging"); openFile(e.dataTransfer.files[0]); });
+  window.addEventListener("dragover", e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); app.classList.add("dragging"); } });
+  window.addEventListener("dragleave", e => { if (!e.relatedTarget) app.classList.remove("dragging"); });
+  window.addEventListener("drop", e => { e.preventDefault(); app.classList.remove("dragging"); openFile(e.dataTransfer.files[0]); });
   // Si può anche incollare un'immagine copiata da un'altra applicazione.
   window.addEventListener("paste", e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => x.type.startsWith("image/")); if (f) openFile(f); });
 
@@ -528,7 +642,8 @@
     d.querySelectorAll("[data-close]").forEach(b => (b.onclick = () => d.close()));
     d.addEventListener("click", e => { if (e.target === d) d.close(); }); // clic sullo sfondo
   });
-  $("help").onclick = () => $("help-dialog").showModal();
+  $("help").onclick = $("help-2").onclick = () => $("help-dialog").showModal();
+  $("grow").checked = prefs.grow !== false; $("grow").onchange = () => { prefs.grow = $("grow").checked; savePrefs(); };
   document.addEventListener("keydown", e => {
     if (document.querySelector("dialog[open]")) return;
     const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== "range" && e.target.type !== "checkbox", key = e.key.toLowerCase();
@@ -539,10 +654,10 @@
       return;
     }
     if (typing || e.altKey) return;
-    if (e.key === "Escape" && $("viewer").classList.contains("expanded")) expand();
+    if (e.key === "Escape" && solo) setSolo(false);
     else if (key === "o") setPeek(true);
-    else if (key === "c") setView(view === "split" ? "after" : "split");
-    else if (key === "f") expand();
+    else if (key === "c") toggleSplit();
+    else if (key === "f") setSolo(!solo);
     else if (e.key === "+" || e.key === "=") zoomTo(zoom * 1.5);
     else if (e.key === "-") zoomTo(zoom / 1.5);
     else if (e.key === "0") zoomTo(1);
@@ -600,5 +715,5 @@
   if (location.protocol.startsWith("http")) { const link = document.createElement("link"); link.rel = "manifest"; link.href = "./manifest.webmanifest"; document.head.append(link); }
   // Cornici e firma scrivono testo sul canvas: si ridisegna quando i caratteri sono pronti.
   if (document.fonts && document.fonts.load) Promise.all([document.fonts.load("600 12px 'JetBrains Mono'"), document.fonts.load("italic 12px Fraunces")]).then(() => schedule()).catch(() => {});
-  categories(); selectTab("light"); buildCards(); loadImage(DEMO_PHOTO, "Ora blu.jpg", true);
+  categories(); selectTab("sheet"); buildCards(); loadImage(DEMO_PHOTO, "Ora blu.jpg", true);
 })();

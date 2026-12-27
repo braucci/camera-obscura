@@ -2,6 +2,18 @@
 
 Il progetto segue il versionamento semantico.
 
+## 2.1.0 — 27 dicembre 2026
+
+La foto torna al centro: su un Mac passa dal 15 % al 70 % dello schermo, con gli strumenti aperti.
+
+- Una sola barra e una sola colonna di strumenti (Provini, Luce, Pellicola, Formato, Livelli) al posto di quattro fasce orizzontali. La colonna va a lato o in basso, dove la foto risulta più grande.
+- **Solo foto** (tasto F): nessun comando, schermo intero, confronto e originale sempre disponibili. Sul telefono una foto orizzontale viene girata per riempire lo schermo.
+- La foto cresce mentre si trascina un cursore, quando il guadagno è sensibile; si disattiva dalla guida.
+- Zoom fino al 500 % con due dita, trackpad, doppio tocco o doppio clic sul punto da ingrandire; la foto ingrandita si trascina.
+- Provini in griglia verticale, più numerosi in vista, con l’intensità dell’ultimo livello sempre a portata di mano.
+- Anteprima più definita sugli schermi ad alta densità.
+- Le opzioni ASCII sono nel pannello Livelli, dove compaiono quando il livello è acceso.
+
 ## 2.0.0 — 27 dicembre 2026
 
 ### Pellicole e trattamenti

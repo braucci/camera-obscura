@@ -1,6 +1,6 @@
 # Camera Obscura — documentazione tecnica
 
-Versione 2.0.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
+Versione 2.1.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
 
 ## 1. Struttura
 
@@ -33,7 +33,7 @@ sorgente → ritaglio → luce e colore → livelli (dal basso all’alto) → f
 
 Anteprima ed esportazione chiamano la stessa funzione `Darkroom.render(img, stato, latoLungo)`. Cambia soltanto il lato lungo: 0 significa pixel nativi dell’area ritagliata. Tutte le grandezze geometriche degli effetti (raggi di sfocatura, dimensione della grana, margini delle cornici) sono espresse come frazione del lato dell’immagine, perciò il file esportato corrisponde all’anteprima.
 
-Durante il trascinamento di un cursore l’anteprima è calcolata con lato lungo 1000 px; 260 ms dopo l’ultimo movimento viene ricalcolata alla risoluzione dello schermo. Il ritaglio della sorgente è conservato in memoria finché non cambia.
+L’anteprima è calcolata alla dimensione effettiva della foto sullo schermo, tenendo conto della densità dei pixel (fino a 2×) e dello zoom, con un massimo di 2600 px sul lato lungo. Durante il trascinamento di un cursore il lato lungo è limitato a 1100 px; 260 ms dopo l’ultimo movimento viene ricalcolata alla risoluzione piena. Il ritaglio della sorgente è conservato in memoria finché non cambia.
 
 Tempi misurati in Chrome su una sorgente simulata di 6000 × 4000 px, con due livelli, grana, alonatura e cornice 35 mm: bozza 87 ms, anteprima a 1900 px 265 ms, esportazione a piena risoluzione (6466 × 5834 px) 2,6 s. Sono valori indicativi: dipendono dal dispositivo.
 
@@ -82,7 +82,30 @@ che è il minimo per cui il rettangolo ruotato copre ancora il riquadro w × h. 
 
 Le cornici ampliano l’immagine. La striscia 35 mm è in scala con il formato reale: il lato corto vale 24 mm, la pellicola 35 mm, quindi 5,5 mm di margine per parte con fori di 1,98 × 2,79 mm a passo 4,75 mm. Esempio: ritaglio di 6000 × 4000 px, 1 mm = 4000 / 24 ≈ 166,7 px, margine 917 px, stampa finale 6466 × 5834 px. Il lato lungo scelto in esportazione comprende la cornice.
 
-## 6. Aggiungere una pellicola
+## 6. Disposizione della pagina
+
+La finestra contiene una barra di 46 px, la foto e una sola colonna di strumenti con cinque pannelli, uno visibile alla volta. `arrange()` in `app.js` decide dove mettere la colonna: calcola l’area che la foto avrebbe con gli strumenti a lato e in basso e sceglie la maggiore. Per una foto di rapporto a = larghezza/altezza in uno spazio w × h, la larghezza adattata è k = min(w, h · a) e l’area vale k² / a.
+
+Esempio: finestra di 1512 × 860 px, foto 3:2, barra di 46 px, margini di 12 px. Con gli strumenti a lato (320 px) lo spazio è 1168 × 790 px, k = min(1168; 1185) = 1168 px e l’area è circa 909 000 px². Con gli strumenti in basso (232 px) lo spazio è 1488 × 558 px, k = 837 px e l’area è circa 467 000 px². Si sceglie il lato.
+
+Quota di schermo occupata dalla foto 3:2, misurata in Chrome con gli strumenti aperti:
+
+| Finestra | 2.0.0 | 2.1.0 | Solo foto |
+| --- | --- | --- | --- |
+| Mac, 1512 × 860 | 15 % | 70 % | 85 % |
+| iPad orizzontale, 1180 × 820 | 18 % | 52 % | 96 % |
+| iPad verticale, 820 × 1180 | 15 % | 44 % | 96 % |
+| iPhone verticale, 390 × 760 | 27 % | 34 % | 77 % (foto girata) |
+
+La scelta si rifà all’apertura di una foto e al cambio di finestra, mai durante il lavoro. In basso gli strumenti occupano solo l’altezza che la foto, a piena larghezza, lascia libera, con un minimo di 232 px.
+
+**Cursore in mano.** Se a tutta finestra la foto guadagnerebbe almeno un terzo di area, durante il trascinamento gli strumenti si dissolvono e resta visibile solo il cursore, che non cambia posizione.
+
+**Solo foto.** Usa lo schermo intero dove il browser lo consente (non su iPhone, dove resta a tutta finestra). Sugli schermi a tocco la foto è girata di 90° se l’area cresce di almeno il 30 %.
+
+I fogli di stile e gli script sono richiamati con `?v=` seguito dalla versione: a ogni rilascio va aggiornato in `index.html`, altrimenti i browser possono usare per qualche minuto file vecchi insieme a quelli nuovi.
+
+## 7. Aggiungere una pellicola
 
 Basta una voce nell’elenco `FILM` di `looks.js`. Esempio di negativo freddo e poco saturo:
 
@@ -97,10 +120,10 @@ Basta una voce nell’elenco `FILM` di `looks.js`. Esempio di negativo freddo e 
 
 `id` deve essere unico; `group` è una delle famiglie esistenti. Dopo la modifica conviene eseguire `node test/core.test.js`, che controlla la nuova voce. Per usarla in una ricetta casuale si aggiunge una famiglia in `recipes.js`.
 
-## 7. Dati conservati nel browser
+## 8. Dati conservati nel browser
 
-La chiave `camera-obscura` di `localStorage` contiene: scritta di bordo, firma, formato, risoluzione e qualità di esportazione, ricette personali. Le fotografie non vengono mai memorizzate. Le ricette importate da file sono ricostruite campo per campo: valori fuori intervallo o trattamenti sconosciuti vengono scartati.
+La chiave `camera-obscura` di `localStorage` contiene: scritta di bordo, firma, formato, risoluzione e qualità di esportazione, preferenza sull’ingrandimento durante la regolazione, ricette personali. Le fotografie non vengono mai memorizzate. Le ricette importate da file sono ricostruite campo per campo: valori fuori intervallo o trattamenti sconosciuti vengono scartati.
 
-## 8. Compatibilità
+## 9. Compatibilità
 
 Servono canvas 2D con metodi di fusione (`overlay`, `screen`, `multiply`, `lighter`), `<dialog>` e `clip-path`: Chrome, Edge, Firefox e Safari recenti. Su iPad e iPhone la memoria dei canvas è limitata: se l’esportazione alla risoluzione nativa fallisce, l’app lo segnala e basta scegliere un lato lungo minore. L’immagine esportata è ridisegnata e non conserva i metadati EXIF.

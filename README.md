@@ -2,7 +2,7 @@
 
 Atelier fotografico di Biagio Raucci. Una camera oscura nel browser: si apre una fotografia, la si sviluppa come su pellicola e la si esporta. Tutti i calcoli avvengono sul dispositivo; nessuna immagine lascia il computer, il tablet o il telefono.
 
-Versione 2.0.0 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
+Versione 2.1.0 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
 
 ## Avvio
 
@@ -13,14 +13,15 @@ Non servono compilazione, librerie esterne, credenziali o un server applicativo.
 ## Una prima stampa
 
 1. **Apri foto**, oppure trascina o incolla un’immagine sulla pagina.
-2. Nei **Provini a contatto** tocca un fotogramma: il trattamento diventa un livello e il provino viene cerchiato a matita rossa. Un secondo tocco lo spegne. Ogni provino mostra l’effetto sulla foto caricata.
+2. Nel pannello **Provini** tocca un fotogramma: il trattamento diventa un livello e il provino viene cerchiato a matita rossa. Un secondo tocco lo spegne. Ogni provino mostra l’effetto sulla foto caricata; sotto i provini resta il cursore d’intensità dell’ultimo livello acceso.
 3. In **Livelli** regoli intensità e ordine; la casella accende o spegne il livello senza perderne le regolazioni, il cestino lo elimina. Per gli effetti con parti casuali, **Variabilità** e **Nuova variante** cambiano la disposizione.
 4. **Luce** corregge esposizione, contrasto, colore. **Pellicola** aggiunge la resa dell’emulsione a tutto lo sviluppo: grana, alonatura, diffusione, dissolvenza, infiltrazioni di luce, polvere, vignettatura, cornice e firma.
 5. **Formato** ritaglia, raddrizza, ruota e specchia.
-6. **Confronto** affianca originale e sviluppo con un divisore da trascinare; tenendo premuto sulla foto ricompare l’originale.
-7. **Esporta** salva in JPEG, PNG o WebP, alla risoluzione nativa del ritaglio o con un lato lungo a scelta.
+6. **Solo foto** (tasto F) toglie ogni comando e riempie lo schermo. Sul telefono una foto orizzontale viene girata: basta ruotare il telefono. Doppio tocco o due dita per ingrandire un dettaglio.
+7. **Confronto** affianca originale e sviluppo con un divisore da trascinare; tenendo premuto sulla foto ricompare l’originale.
+8. **Esporta** salva in JPEG, PNG o WebP, alla risoluzione nativa del ritaglio o con un lato lungo a scelta.
 
-Il pulsante **?** in alto elenca le scorciatoie da tastiera.
+La guida (pulsante **?**, oppure **Guida** nel pannello Livelli) elenca gesti e scorciatoie, e permette di disattivare l’ingrandimento della foto mentre si muove un cursore.
 
 ## I trattamenti
 
@@ -38,7 +39,7 @@ Le pellicole sono interpretazioni di famiglie di emulsioni e di processi, non ri
 
 ## Ricette
 
-Il foglio **Ricette** raccoglie le tue ricette e tre proposte estratte a caso fra ventidue famiglie. **Salva sviluppo** conserva livelli, luce e pellicola con un nome; la ricetta resta nel browser e si applica a qualsiasi foto. Le frecce accanto esportano e importano le ricette in un file `camera-obscura-ricette.json`, utile per portarle dal Mac all’iPad.
+La famiglia **Ricette**, nel pannello Provini, raccoglie le tue ricette e tre proposte estratte a caso fra ventidue famiglie. **Salva sviluppo** conserva livelli, luce e pellicola con un nome; la ricetta resta nel browser e si applica a qualsiasi foto. Le frecce accanto esportano e importano le ricette in un file `camera-obscura-ricette.json`, utile per portarle dal Mac all’iPad.
 
 ## Cornici e firma
 
