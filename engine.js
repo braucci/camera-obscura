@@ -191,6 +191,28 @@ const Darkroom = (() => {
     }
   }
 
+  /* Grana densa. A differenza della precedente si somma alla luminosità con
+     un'ampiezza che dipende dal tono (Core.GRAIN_PROFILE) e non si annulla
+     nel nero. I granuli sono ampi circa 1,35 pixel su un lato lungo di
+     1437 px, quasi privi di colore. «amount» 1 vale σ ≈ 12 livelli su 255. */
+  function denseGrain(c, amount, size, seed, mono = false) {
+    if (amount <= 0) return;
+    const w = c.width, s = 1.35 * size * Math.max(w, c.height) / 1437, P = Core.GRAIN_PROFILE;
+    const k = amount * 0.42 * (s < 1 ? Math.max(0.45, s) : 1), tile = noiseTile(seed, mono ? 0 : 0.17);
+    let layer = null, g = null;
+    pixels(c, (d, width, y) => {
+      const rows = d.length / (4 * width);
+      if (!layer) { layer = surface(width, rows); g = ctx(layer); g.imageSmoothingEnabled = true; g.fillStyle = g.createPattern(tile, "repeat"); }
+      g.setTransform(s, 0, 0, s, 0, -y); g.fillRect(0, y / s, width / s + 1, rows / s + 1);
+      const n = g.getImageData(0, 0, width, rows).data;
+      for (let i = 0; i < d.length; i += 4) {
+        const a = k * P[(luma(d[i], d[i + 1], d[i + 2]) + 0.5) | 0];
+        d[i] += (n[i] - 128) * a; d[i + 1] += (n[i + 1] - 128) * a; d[i + 2] += (n[i + 2] - 128) * a;
+      }
+    });
+    if (layer) release(layer);
+  }
+
   /* Bagliore delle alte luci. Con «color» è l'alonatura: la luce che
      attraversa l'emulsione, rimbalza sul dorso e torna arrossata attorno
      alle sorgenti. Senza colore è la diffusione di un filtro morbido. */
@@ -337,7 +359,184 @@ const Darkroom = (() => {
     return () => { const a = ref(), b = jitter(); return (a + (((b - a + 1.5) % 1) - 0.5) * v + 1) % 1; };
   }
 
+  /* ---------- Mosso ---------- */
+  /* Media di 2ⁿ copie disposte lungo una traiettoria, ottenuta con n sole
+     fusioni al 50 %: ogni passaggio dimezza lo spostamento del precedente.
+     «place(g, f)» porta il disegno alla frazione f della traiettoria.
+     Con layer = true l'immagine è trasparente e la media comprende l'alfa. */
+  function trail(c, length, place, layer = false) {
+    const steps = Math.max(1, Math.min(8, Math.ceil(Math.log2(Math.max(2, length / 1.4)))));
+    const draw = (dst, src, f, alpha, mode) => { const g = ctx(dst); g.save(); g.globalAlpha = alpha; g.globalCompositeOperation = mode; place(g, f); g.drawImage(src, 0, 0); g.restore(); };
+    let cur = layer ? surface(c.width, c.height) : copy(c);
+    draw(cur, c, -0.5, 1, "source-over");
+    for (let n = 1; n <= steps; n++) {
+      const next = layer ? surface(c.width, c.height) : copy(cur);
+      if (layer) draw(next, cur, 0, 0.5, "source-over");
+      draw(next, cur, 1 / 2 ** n, 0.5, layer ? "lighter" : "source-over");
+      release(cur); cur = next;
+    }
+    return cur;
+  }
+  // Prima di muovere la foto la si prolunga a specchio, così i bordi non lasciano strisce ferme.
+  function smear(c, dx, dy, layer = false) {
+    const move = (g, f) => g.translate(dx * f, dy * f), length = Math.hypot(dx, dy);
+    if (layer) return trail(c, length, move, true);
+    const w = c.width, h = c.height, px = Math.ceil(Math.abs(dx) / 2) + 1, py = Math.ceil(Math.abs(dy) / 2) + 1, wide = surface(w + 2 * px, h + 2 * py), g = ctx(wide);
+    for (const [ox, sx] of [[0, 1], [0, -1], [2 * w, -1]]) for (const [oy, sy] of [[0, 1], [0, -1], [2 * h, -1]]) { g.setTransform(sx, 0, 0, sy, px + ox, py + oy); g.drawImage(c, 0, 0); }
+    const moved = trail(wide, length, move), out = surface(w, h); release(wide);
+    ctx(out).drawImage(moved, -px, -py); release(moved); return out;
+  }
+  const spin = (c, x, y, angle) => trail(c, Math.abs(angle) * Math.hypot(c.width, c.height) * 0.6, (g, f) => { g.translate(x, y); g.rotate(angle * f); g.translate(-x, -y); });
+
+  /* Dove guarda l'occhio: zona con più contrasto e colore, con preferenza per
+     il centro. È una media pesata, quindi varia con continuità e coincide in
+     anteprima e in esportazione. Restituisce frazioni di larghezza e altezza. */
+  function focusPoint(c) {
+    const n = 36, small = surface(n, n), g = ctx(small); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, n, n);
+    const d = g.getImageData(0, 0, n, n).data, y = new Float32Array(n * n), e = new Float32Array(n * n), m = [0, 0, 0]; release(small);
+    for (let i = 0; i < n * n; i++) { y[i] = luma(d[4 * i], d[4 * i + 1], d[4 * i + 2]); for (let k = 0; k < 3; k++) m[k] += d[4 * i + k] / (n * n); }
+    for (let r = 1; r < n - 1; r++) for (let q = 1; q < n - 1; q++) {
+      const i = r * n + q;
+      e[i] = Math.abs(y[i + 1] - y[i - 1]) + Math.abs(y[i + n] - y[i - n]) + 0.35 * Math.hypot(d[4 * i] - m[0], d[4 * i + 1] - m[1], d[4 * i + 2] - m[2]);
+    }
+    let sum = 0, sx = 0, sy = 0, peak = 1e-6; const z = new Float32Array(n * n);
+    for (let r = 3; r < n - 3; r++) for (let q = 3; q < n - 3; q++) {
+      let v = 0; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) v += e[(r + a) * n + q + b];
+      const u = (q + 0.5) / n - 0.5, t = (r + 0.5) / n - 0.5; z[r * n + q] = v * Math.exp(-(u * u + t * t) / 0.16); peak = Math.max(peak, z[r * n + q]);
+    }
+    for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) { const v = Math.pow(z[r * n + q] / peak, 9); sum += v; sx += v * (q + 0.5); sy += v * (r + 0.5); }
+    return sum ? [Math.min(0.8, Math.max(0.2, sx / sum / n)), Math.min(0.8, Math.max(0.2, sy / sum / n))] : [0.5, 0.5];
+  }
+  // Cancella con una sfumatura ellittica: serve a lasciare libero il soggetto.
+  function clearSpot(c, x, y, rx, ry, inner, alpha = 1) {
+    const g = ctx(c); g.save(); g.globalCompositeOperation = "destination-out"; g.translate(x, y); g.scale(rx, ry);
+    const m = g.createRadialGradient(0, 0, inner, 0, 0, 1); m.addColorStop(0, "rgba(0,0,0," + alpha + ")"); m.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = m; g.fillRect(-1, -1, 2, 2); g.restore();
+  }
+
+  /* ---------- Forme in primo piano ---------- */
+  /* Sagoma d'uccello ad ali aperte, vista dall'alto, lunga circa 1,3 e rivolta
+     verso +x. a e b sono le aperture delle due ali, sweep quanto arretrano.
+     Le punte delle remiganti (terzo valore 1) restano vive, il resto è curvo. */
+  const WING = [[.2, .05], [.27, .17], [.25, .36], [.17, .62], [.04, .87], [-.1, 1.02, 1], [-.04, .85, 1], [-.21, .94, 1], [-.08, .75, 1], [-.28, .8, 1], [-.11, .64, 1], [-.3, .64, 1], [-.12, .52, 1], [-.25, .47], [-.17, .36], [-.21, .24], [-.17, .13], [-.15, .05]];
+  const TAIL = [[-.32, .035], [-.52, .13, 1], [-.5, .07, 1], [-.61, .08, 1], [-.56, .03, 1], [-.64, 0, 1]];
+  function birdPath(g, a, b, sweep) {
+    const side = (s, span) => [[.46, .036], [.32, .026], ...WING.map(([x, y, tip]) => [x - sweep * y * y, y * span, tip]), ...TAIL].map(([x, y, tip]) => [x, y * s, tip]);
+    const pts = [[.74, 0, 1], [.54, .02], ...side(1, a), ...side(-1, b).reverse(), [.54, -.02]], n = pts.length;
+    g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i <= n; i++) {
+      const p = pts[i % n], q = pts[(i + 1) % n];
+      if (p[2]) g.lineTo(p[0], p[1]); else if (q[2]) g.quadraticCurveTo(p[0], p[1], q[0], q[1]); else g.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+    }
+    g.closePath();
+  }
+  // Tono scuro della scena, per tingere le forme come se fossero sotto la stessa luce.
+  function darkTone(c) {
+    const s = surface(12, 12), g = ctx(s); g.drawImage(c, 0, 0, 12, 12); const d = g.getImageData(0, 0, 12, 12).data; release(s);
+    const px = []; for (let i = 0; i < d.length; i += 4) px.push([luma(d[i], d[i + 1], d[i + 2]), d[i], d[i + 1], d[i + 2]]);
+    px.sort((p, q) => p[0] - q[0]); const m = [0, 0, 0]; for (const p of px.slice(0, 30)) for (let k = 0; k < 3; k++) m[k] += p[k + 1] / 30;
+    const y = Math.max(1, luma(...m)), k = Math.min(1, 17 / y); return m.map((v, i) => Math.round(v * k * 0.7 + [7, 8, 9][i]));
+  }
+  /* Fogli trasparenti su cui disegnare le forme. Bastano piccoli, perché saranno
+     sfocati; hanno un margine del 20 % attorno al fotogramma, così il mosso e
+     la sfocatura non tagliano le forme sul bordo. */
+  function sheetFor(c, max) {
+    const k = Math.min(1, max / Math.max(c.width, c.height)), W = c.width * k, H = c.height * k, m = Math.ceil(Math.max(W, H) * 0.2);
+    const s = surface(W + 2 * m, H + 2 * m), t = ctx(s); t.setTransform(1, 0, 0, 1, m, m); return { s, t, W, H, m };
+  }
+  function lay(c, sheet, at, radius, alpha = 1, mode = "source-over") {
+    const soft = blur(sheet, radius * Math.max(at.W, at.H)), g = ctx(c); g.save(); g.globalAlpha = alpha; g.globalCompositeOperation = mode; g.imageSmoothingQuality = "high";
+    g.drawImage(soft, at.m, at.m, at.W, at.H, 0, 0, c.width, c.height); g.restore(); release(soft); release(sheet);
+  }
+
+  // Penna o stelo: una fascia ricurva che si assottiglia verso la punta.
+  function plume(g, x0, y0, angle, len, width, bend) {
+    g.save(); g.translate(x0, y0); g.rotate(angle); g.beginPath(); g.moveTo(0, -width / 2);
+    g.bezierCurveTo(len * 0.35, -width * 0.75 + bend * 0.5, len * 0.7, -width * 0.35 + bend, len, bend);
+    g.bezierCurveTo(len * 0.7, width * 0.3 + bend, len * 0.35, width * 0.65 + bend * 0.5, 0, width / 2); g.closePath(); g.fill(); g.restore();
+  }
+
+  // Il mosso ampio cancella comunque i dettagli minuti: sui file grandi si calcola su una copia ridotta.
+  function reduced(c, max) { const k = Math.min(1, max / Math.max(c.width, c.height)), s = surface(c.width * k, c.height * k), g = ctx(s); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, s.width, s.height); return s; }
+
+  function dream(c, def, l) {
+    const id = def.id, g = ctx(c), w = c.width, h = c.height, L = Math.max(w, h), u = Math.min(w, h), pick = picker(def, l), [fx, fy] = focusPoint(c), X = fx * w, Y = fy * h;
+    if (id === "chase") {
+      const angle = (pick() - 0.5) * 0.62, len = L * (0.05 + 0.05 * pick()), calm = reduced(c, 3200), z = calm.width / w, moved = smear(calm, Math.cos(angle) * len * z, Math.sin(angle) * len * z); release(calm);
+      const shake = smear(c, Math.cos(angle) * len * 0.09, Math.sin(angle) * len * 0.09); // neanche il soggetto è del tutto fermo
+      clearSpot(moved, (X + (pick() - 0.5) * u * 0.12) * z, (Y + (pick() - 0.5) * u * 0.12) * z, u * (0.36 + 0.12 * pick()) * z, u * (0.42 + 0.14 * pick()) * z, 0.28, 0.94);
+      mix(c, shake); mix(c, moved); release(shake); release(moved);
+    } else if (id === "wingbeat") {
+      const calm = reduced(c, 3200), z = calm.width / w, moved = spin(calm, (X + (pick() - 0.5) * u * 0.2) * z, (Y + (pick() - 0.5) * u * 0.2) * z, (pick() > 0.5 ? 1 : -1) * (0.12 + 0.12 * pick()));
+      release(calm); clearSpot(moved, X * z, Y * z, u * 0.3 * z, u * 0.3 * z, 0.1, 0.55); mix(c, moved); release(moved);
+    } else if (id === "wings") {
+      const tone = darkTone(c), at = sheetFor(c, 620), { s, t, W, H, m } = at, U = Math.min(W, H), lean = -0.8 + 0.75 * pick(), count = 2 + Math.floor(pick() * 2.99);
+      for (let n = 0; n < count; n++) {
+        const right = (n + (pick() > 0.5 ? 1 : 0)) % 2, y = H * ((n + 0.1 + 0.8 * pick()) / count), a = lean + (pick() - 0.5) * 0.6, warm = pick() * 9, reach = Math.hypot(W, H) * (0.4 + 0.34 * pick()), bend = (pick() - 0.5) * U * 0.5;
+        t.fillStyle = "rgba(" + [tone[0] + warm, tone[1] + warm * 0.4, tone[2]].map(Math.round).join(",") + "," + (0.8 + 0.17 * pick()) + ")";
+        for (let f = 0, feathers = 3 + Math.floor(pick() * 2.99); f < feathers; f++) // un ventaglio di penne che si apre dal bordo
+          plume(t, right ? W * 1.15 : -W * 0.15, y + f * U * 0.05, (right ? Math.PI : 0) + a + (right ? -1 : 1) * f * 0.13, reach * (1 - f * 0.1 + 0.14 * pick()), U * (0.1 + 0.1 * pick()), bend);
+      }
+      const len = Math.max(W, H) * (0.05 + 0.05 * pick()), moved = smear(s, Math.cos(lean) * len, Math.sin(lean) * len, true); release(s);
+      clearSpot(moved, m + fx * W, m + fy * H, U * 0.4, U * 0.44, 0.06, 0.98); lay(c, moved, at, 0.016);
+    } else if (id === "reeds") {
+      const at = sheetFor(c, 620), { s, t, W, H, m } = at, U = Math.min(W, H), colors = ["52,28,20", "40,50,34", "96,62,36", "66,60,58", "26,34,30"], count = 3 + Math.floor(pick() * 2.99), lean = (pick() - 0.5) * 0.5;
+      for (let n = 0; n < count; n++) {
+        const x = W * ((n + 0.1 + 0.8 * pick()) / count), a = lean + (pick() - 0.5) * 0.22, wide = U * (0.035 + 0.06 * pick()), from = pick() > 0.4 ? -0.2 : 0.3 * pick(), sway = U * (pick() - 0.5) * 0.16, o = 0.78 + 0.2 * pick();
+        const color = () => colors[Math.floor(pick() * 4.99)], grad = t.createLinearGradient(0, -H * 0.6, 0, H * 0.7);
+        grad.addColorStop(0, "rgba(" + color() + "," + o * 0.6 + ")"); grad.addColorStop(0.3, "rgba(" + color() + "," + o + ")"); grad.addColorStop(0.6, "rgba(" + color() + "," + o * 0.85 + ")"); grad.addColorStop(1, "rgba(" + color() + "," + o + ")");
+        t.save(); t.translate(x, H / 2); t.rotate(a); t.fillStyle = grad; const top = H * (from - 0.5), low = H * 0.75; t.beginPath();
+        t.moveTo(0, top); t.quadraticCurveTo(sway - wide * 0.55, 0, -wide * 0.6, low); t.lineTo(wide * 0.6, low); t.quadraticCurveTo(sway + wide * 0.55, 0, 0, top); t.closePath(); t.fill(); t.restore();
+      }
+      clearSpot(s, m + fx * W, m + fy * H, U * 0.2, U * 0.26, 0.15, 0.7); lay(c, s, at, 0.011);
+    } else if (id === "flight") {
+      const at = sheetFor(c, 800), { s, t, W, H } = at, size = Math.hypot(W, H) * (0.42 + 0.16 * pick()), up = fy > 0.5 ? -1 : 1;
+      t.translate(W * (0.5 + (0.5 - fx) * 0.8 + (pick() - 0.5) * 0.24), H * (0.5 + up * (0.12 + 0.12 * pick()))); t.rotate((pick() - 0.5) * 1.6 + (pick() > 0.5 ? Math.PI : 0)); t.scale(size, size);
+      t.fillStyle = "rgb(16,48,58)"; birdPath(t, 1 + 0.35 * pick(), 0.85 + 0.45 * pick(), 0.05 + 0.4 * pick()); t.fill();
+      const shade = blur(s, 0.0035 * Math.max(W, H)), veil = copy(shade); release(s); lay(c, shade, at, 0, 0.96, "multiply"); lay(c, veil, at, 0, 0.16); // l'aria rischiara appena l'ombra
+    } else if (id === "flock") {
+      const heading = -0.4 + 0.5 * pick() + (pick() > 0.5 ? Math.PI : 0), tone = darkTone(c), ground = fy > 0.45 ? 0.6 : 0.95, back = Math.cos(heading) < 0 ? -1 : 1;
+      // dal fondo al primo piano: numero, lunghezza minima e massima, sfocatura, scia, opacità, definizione del foglio
+      for (const [count, small, big, soft, travel, alpha, max] of [[15, 0.022, 0.05, 0, 0.007, 0.92, 1100], [9, 0.075, 0.14, 0.0018, 0.018, 0.96, 760], [2, 0.22, 0.32, 0.005, 0.05, 0.97, 420]]) {
+        const at = sheetFor(c, max), { s, t, W, H, m } = at, D = Math.max(W, H);
+        for (let n = 0; n < count; n++) {
+          const size = D * (small + (big - small) * pick()), x = W * (pick() * 1.1 - 0.05), y = H * ground * (0.03 + 0.94 * pick()), a = heading + (pick() - 0.5) * 0.45, one = 0.35 + 0.75 * pick(), two = 0.15 + 0.7 * pick(), sweep = 0.15 + 0.6 * pick(), flip = pick() > 0.5 ? 1 : -1;
+          t.save(); t.translate(x, y); t.rotate(a); t.scale(size, size * back * flip);
+          t.fillStyle = "rgb(" + tone.join(",") + ")"; birdPath(t, one, two, sweep); t.fill();
+          t.clip(); t.translate(-0.12 + 0.2 * pick(), 0.045 * flip); t.rotate((pick() - 0.5) * 0.3); t.scale(1, 0.16); spot(t, 0, 0, 0.2 + 0.12 * pick(), "232,122,46", 0.4 + 0.5 * pick(), 0.3); t.restore(); // luce radente sul ventre
+        }
+        const moved = smear(s, Math.cos(heading) * D * travel, Math.sin(heading) * D * travel, true); release(s);
+        clearSpot(moved, m + fx * W, m + fy * H, Math.min(W, H) * 0.24, Math.min(W, H) * 0.28, 0.35, 0.95); lay(c, moved, at, soft, alpha);
+      }
+    } else if (id === "redveil") {
+      const left = pick() > 0.5, x = left ? -w * 0.04 : w * 1.04, y = h * (0.72 + 0.26 * pick()), r = L * (0.36 + 0.2 * pick());
+      g.save(); g.translate(x, y); g.rotate((left ? 1 : -1) * 0.18); g.scale(1.25, 0.72);
+      spot(g, 0, 0, r, "214,38,14", 0.62, 0.35); g.globalCompositeOperation = "screen"; spot(g, 0, 0, r * 1.25, "236,64,24", 0.6, 0.25); spot(g, 0, 0, r * 0.45, "255,128,58", 0.3);
+      g.restore();
+    } else if (id === "stillwater") {
+      const src = copy(c), line = Math.round(h * (0.6 + 0.1 * pick())), deep = h - line, step = Math.max(1, Math.round(h / 1100)), wave = u * (0.005 + 0.009 * pick()), ratio = Math.min(1.25, line / deep);
+      /* Ogni riga d'acqua pesca dalla scena capovolta, con un'onda che cresce e
+         si allarga verso chi guarda. Due treni d'onda diversi, alternati lungo
+         la larghezza, evitano increspature tutte uguali da un lato all'altro. */
+      const ripples = phase => {
+        const s = surface(w, deep), t = ctx(s);
+        for (let y = 0; y < deep; y += step) {
+          const near = y / deep, amp = wave * (0.1 + 0.5 * near + 1.4 * near * near), f = Math.log(1 + 9 * near) * 26 + phase; // creste fitte all'orizzonte, larghe in primo piano
+          const dx = amp * (Math.sin(f) + 0.6 * Math.sin(f * 2.3 + 1.7) + 0.35 * Math.sin(f * 5.1 + 0.4)), sy = Math.max(0, Math.min(line - step, line - step - y * ratio - amp * 1.5 * Math.sin(f * 1.4 + 0.6)));
+          t.drawImage(src, 0, sy, w, step, dx - w * 0.02, y, w * 1.04, step);
+        }
+        return s;
+      };
+      const one = ripples(pick() * 6.28), two = ripples(pick() * 6.28 + 2), t = ctx(two), shift = pick() * 0.3; t.globalCompositeOperation = "destination-in";
+      let a = t.createLinearGradient(0, 0, w, deep * 0.3); [0, 1, 0.1, 1, 0, 0.9, 0].forEach((v, i, all) => a.addColorStop(Math.min(1, i / (all.length - 1) * (0.7 + shift)), "rgba(0,0,0," + v + ")")); t.fillStyle = a; t.fillRect(0, 0, w, deep);
+      g.drawImage(one, 0, line); g.drawImage(two, 0, line); release(one); release(two); release(src);
+      g.save(); g.globalCompositeOperation = "multiply"; a = g.createLinearGradient(0, line, 0, h); a.addColorStop(0, "rgb(168,188,194)"); a.addColorStop(1, "rgb(62,90,102)"); g.fillStyle = a; g.fillRect(0, line, w, deep);
+      g.globalCompositeOperation = "source-over"; const band = h * 0.012; a = g.createLinearGradient(0, line - band, 0, line + band); a.addColorStop(0, "rgba(26,42,48,0)"); a.addColorStop(0.5, "rgba(26,42,48,.26)"); a.addColorStop(1, "rgba(26,42,48,0)"); g.fillStyle = a; g.fillRect(0, line - band, w, band * 2); g.restore();
+    }
+  }
+
   function atmosphere(c, def, l) {
+    if (def.scene) { dream(c, def, l); return; }
     const id = def.id, g = ctx(c), w = c.width, h = c.height, L = Math.max(w, h), u = Math.min(w, h), pick = picker(def, l);
     const px = () => pick() * w, py = () => pick() * h;
     if (id === "mist" || id === "steam") {
@@ -418,6 +617,7 @@ const Darkroom = (() => {
     if (fx.leak) leak(c, fx.leak, pick);
     if (fx.vignette) vignette(c, fx.vignette);
     if (fx.dust) dust(c, fx.dust, pick);
+    if (fx.deep) denseGrain(c, fx.deep, fx.deepSize || 1, grainSeed(l), !!def.mono);
     if (fx.grain) grain(c, fx.grain, fx.grainSize || 1, def.mono ? 0 : (fx.chroma === undefined ? 0.5 : fx.chroma), grainSeed(l));
   }
   const grainSeed = l => (l.variation ? l.seed >>> 0 : 725921);
@@ -576,7 +776,11 @@ const Darkroom = (() => {
     if (f.leak) leak(c, f.leak / 100, pick);
     if (f.vignette) vignette(c, f.vignette / 100 * 0.92);
     if (f.dust) dust(c, f.dust / 100, pick);
-    if (f.grain) grain(c, f.grain / 100, 0.6 + f.grainSize / 100 * 2, mono ? 0 : 0.5, f.seed >>> 0);
+    if (f.grain) { // «Grana nelle ombre» passa gradualmente dal modello classico a quello denso
+      const amount = f.grain / 100, deep = (f.grainDeep || 0) / 100;
+      grain(c, amount * (1 - deep), 0.6 + f.grainSize / 100 * 2, mono ? 0 : 0.5, f.seed >>> 0);
+      denseGrain(c, amount * deep * 1.6, 0.6 + f.grainSize / 125, f.seed >>> 0, mono);
+    }
   }
 
   function render(img, state, max = 0, original = false) {
@@ -596,5 +800,5 @@ const Darkroom = (() => {
   // Dimensioni della sola area ritagliata della sorgente.
   const cropSize = (img, crop) => { const d = Core.geometry(...sourceSize(img), crop); return [Math.round(d.w), Math.round(d.h)]; };
 
-  return { catalog, byId, blank: Core.blank, surface, ctx, release, dimensions, cropSize, apply, render };
+  return { catalog, byId, blank: Core.blank, surface, ctx, release, dimensions, cropSize, focusPoint, apply, render };
 })();

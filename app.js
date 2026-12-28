@@ -124,7 +124,7 @@
   $("zero").onclick = () => mutate(() => (state.light = D.blank().light));
 
   // Pellicola: finitura applicata dopo tutti i livelli
-  [["grain", "Grana", 0, 100, pct], ["grainSize", "Dimensione della grana", 0, 100, pct, 50], ["halation", "Alonatura", 0, 100, pct], ["bloom", "Diffusione", 0, 100, pct],
+  [["grain", "Grana", 0, 100, pct], ["grainSize", "Dimensione della grana", 0, 100, pct, 50], ["grainDeep", "Grana nelle ombre", 0, 100, pct], ["halation", "Alonatura", 0, 100, pct], ["bloom", "Diffusione", 0, 100, pct],
    ["fade", "Dissolvenza", 0, 100, pct], ["leak", "Infiltrazioni di luce", 0, 100, pct], ["dust", "Polvere e graffi", 0, 100, pct], ["vignette", "Vignettatura", 0, 100, pct]
   ].forEach(([k, label, min, max, format, def]) => slider($("film-sliders"), { label, min, max, format, def }, { get: () => state.film[k], set: v => (state.film[k] = v) }));
   for (const [value, label] of Core.FRAMES) $("frame").add(new Option(label, value));
@@ -177,7 +177,10 @@
   function recordLayer(layer, source) {
     layer.sequence = ++state.lastSequence; layer.source = source; layer.enabled = true;
     if (layer.id === "ascii" && !layer.ascii) layer.ascii = clone(state.ascii);
-    state.layers.push(layer);
+    state.focus = layer.sequence;
+    // Ciò che accade davanti all'obiettivo va sotto le pellicole: la grana resta in superficie.
+    const film = D.byId[layer.id].scene && source === "Provini" ? state.layers.findIndex(l => !D.byId[l.id].scene) : -1;
+    if (film < 0) state.layers.push(layer); else state.layers.splice(film, 0, layer);
   }
   function toggleLayer(id) {
     mutate(() => {
@@ -186,7 +189,7 @@
       // Se lo stesso trattamento è già in lista ma spento, lo si riaccende
       // con le sue regolazioni invece di crearne un doppione.
       const parked = [...state.layers].reverse().find(l => l.id === id);
-      if (parked) parked.enabled = true; else recordLayer(newLayer(id), "Provini");
+      if (parked) { parked.enabled = true; state.focus = parked.sequence; } else recordLayer(newLayer(id), "Provini");
       if (id === "ascii") selectTab("layers"); // lì stanno le sue opzioni
     });
   }
@@ -234,10 +237,10 @@
     });
     syncQuick(active);
   }
-  /* Sotto i provini resta a portata di mano l'intensità del livello acceso
-     più in alto: si sceglie e si dosa senza cambiare pannello. */
+  /* Sotto i provini resta a portata di mano l'intensità dell'ultimo livello
+     acceso: si sceglie e si dosa senza cambiare pannello. */
   function syncQuick(active) {
-    const host = $("quick"), l = active[active.length - 1]; host.replaceChildren(); host.hidden = !l; if (!l) return;
+    const host = $("quick"), l = active.find(x => x.sequence === state.focus) || active[active.length - 1]; host.replaceChildren(); host.hidden = !l; if (!l) return;
     const def = D.byId[l.id];
     slider(host, { label: def.name, min: 0, max: 100, format: pct, def: def.strength }, { get: () => l.strength, set: v => (l.strength = v), refresh: false });
     if (def.variable) { const b = button("Nuova variante di " + def.name, "dice", () => mutate(() => (l.seed = seed()))); b.disabled = !l.variation; host.append(b); }
@@ -519,7 +522,7 @@
   }
 
   /* ---------- Ricette: personali (salvate nel browser) e casuali ---------- */
-  const FILM_KEYS = ["grain", "grainSize", "halation", "bloom", "fade", "leak", "dust", "vignette"];
+  const FILM_KEYS = ["grain", "grainSize", "grainDeep", "halation", "bloom", "fade", "leak", "dust", "vignette"];
   // Ricostruisce una ricetta da dati esterni tenendo solo ciò che il motore conosce.
   function cleanRecipe(raw) {
     if (!raw || typeof raw.name !== "string" || !Array.isArray(raw.layers)) return null;

@@ -8,18 +8,24 @@
  *   curve     curva generale, punti [x, y] in 0…1 (oppure una funzione)
  *   r, g, b   curve dei singoli canali, applicate dopo quella generale
  *   sat       saturazione (1 = invariata)
+ *   reds      saturazione dei soli rossi, se diversa dal resto
+ *   cool      spostamento [ΔR, ΔG, ΔB] riservato agli azzurri, che in cambio
+ *             non ricevono il viraggio di ombre e luci
  *   mono      pesi [R, G, B] del bianco e nero (somma 1)
  *   matrix    matrice 3×3 per incrociare i canali, per righe
  *   shadows   viraggio delle ombre  [ΔR, ΔG, ΔB] su scala 0…255
  *   highs     viraggio delle luci   [ΔR, ΔG, ΔB]
  *   fx        resa ottica e chimica: grain, grainSize, chroma, halation,
  *             bloom, soft, edgeBlur, fringe, mottle, mottleColor, leak,
- *             dust, vignette, detail  (valori 0…1 circa)
+ *             dust, vignette, detail, deep, deepSize (grana densa, viva
+ *             anche nelle ombre)  (valori 0…1 circa)
  *   strength  intensità predefinita del livello, in percentuale
+ *   scene     true se l'effetto avviene davanti all'obiettivo: il livello si
+ *             inserisce sotto le pellicole, così la grana resta in superficie
  *   variable  true se l'effetto ha parti casuali governate da un seme
  */
 const Looks = (() => {
-  const GROUPS = ["Colore", "Scadute", "B/N", "Astratto", "Materia", "Luce", "ASCII"];
+  const GROUPS = ["Colore", "Scadute", "B/N", "Onirico", "Astratto", "Materia", "Luce", "ASCII"];
 
   /* Trattamenti della prima versione. «ref» è la posizione nel catalogo
      originale: fissa la disposizione di riferimento degli effetti casuali,
@@ -119,6 +125,28 @@ const Looks = (() => {
       mono: [.3, .59, .11], curve: [[0, 0], [.3, .06], [.45, .4], [.6, .66], [1, .94]], r: [[0, 0], [.5, .56], [1, 1]], g: [[0, 0], [.5, .5], [1, .93]], b: [[0, 0], [.5, .42], [1, .8]],
       fx: { grain: .8, grainSize: 1.8 } },
 
+    /* ---------- Onirico: colore petrolio e crema, mosso, forme in primo piano ---------- */
+    { id: "plume", name: "Cielo e piuma", group: "Onirico", strength: 92, note: "Azzurri che scivolano nel petrolio, bianchi color crema",
+      matrix: [.86, .06, .06, .02, .96, .04, .02, .1, .88], curve: [[0, .012], [.25, .2], [.5, .46], [.78, .71], [1, .85]], sat: .95, reds: 1.25,
+      shadows: [-5, 1, 4], highs: [15, 5, -25], cool: [-30, -3, 8], fx: { soft: .16, bloom: .1, deep: .95, dust: .08 } },
+    { id: "powder", name: "Crepuscolo cipria", group: "Onirico", strength: 92, note: "Aria grigio malva, soltanto i rossi restano accesi",
+      curve: [[0, .06], [.25, .22], [.5, .42], [.78, .6], [1, .73]], r: [[0, 0], [.5, .515], [1, 1]], b: [[0, .015], [.5, .5], [1, .98]], sat: .5, reds: 1.3,
+      shadows: [6, -3, 3], highs: [10, 0, -4], cool: [-5, -1, 8], fx: { soft: .18, bloom: .08, deep: 1 } },
+    { id: "lagoon", name: "Laguna", group: "Onirico", strength: 92, note: "Tutto affonda nel verde petrolio, i chiari diventano avorio",
+      curve: [[0, .02], [.25, .16], [.5, .38], [.78, .6], [1, .74]], r: [[0, 0], [.4, .35], [1, 1]], sat: .55, reds: .95,
+      shadows: [-14, 5, 9], highs: [10, 4, -20], cool: [-20, 3, 6], fx: { soft: .12, vignette: .22, deep: 1, deepSize: 1.1 } },
+    { id: "lastlight", name: "Ultima luce", group: "Onirico", strength: 92, note: "Neri profondi, pelle d'ambra, cielo ciano sbiadito",
+      curve: [[0, 0], [.2, .1], [.45, .35], [.7, .63], [1, .82]], r: [[0, 0], [.35, .385], [.7, .69], [1, .96]], b: [[0, 0], [.35, .3], [.7, .68], [1, 1]], sat: 1, reds: 1.2,
+      shadows: [2, 0, -2], highs: [12, 4, -14], cool: [-20, 4, 4], fx: { soft: .1, halation: .14, vignette: .2, deep: .9 } },
+    { id: "chase", name: "Inseguimento", group: "Onirico", strength: 100, variable: true, kind: "optic", scene: true, note: "La macchina segue il soggetto: lui resta leggibile, il mondo scorre" },
+    { id: "wingbeat", name: "Battito d’ali", group: "Onirico", strength: 100, variable: true, kind: "optic", scene: true, note: "Mosso circolare: fermo nel perno, sempre più veloce verso i bordi" },
+    { id: "wings", name: "Quinte sfocate", group: "Onirico", strength: 95, variable: true, kind: "optic", scene: true, note: "Grandi forme scure e fuori fuoco passano davanti all’obiettivo" },
+    { id: "reeds", name: "Canneto", group: "Onirico", strength: 90, variable: true, kind: "optic", scene: true, note: "Steli sfocati in primo piano, come spiando fra le canne" },
+    { id: "flight", name: "Ombra in volo", group: "Onirico", strength: 90, variable: true, kind: "optic", scene: true, note: "L’ombra petrolio di un grande uccello attraversa la scena" },
+    { id: "flock", name: "Stormo", group: "Onirico", strength: 95, variable: true, kind: "optic", scene: true, note: "Uccelli mossi, neri, con un filo di luce arancio sul ventre" },
+    { id: "redveil", name: "Velo rosso", group: "Onirico", strength: 85, variable: true, kind: "optic", scene: true, note: "Brace di luce rossa che sale da un angolo" },
+    { id: "stillwater", name: "Specchio d’acqua", group: "Onirico", strength: 100, variable: true, kind: "optic", scene: true, note: "La parte bassa diventa acqua scura e riflette la scena" },
+
     /* ---------- Astratti e delicati ---------- */
     { id: "solar", name: "Solarizzazione", group: "Astratto", strength: 100, note: "Effetto Sabattier: le alte luci si invertono",
       mono: [.3, .59, .11], curve: x => Math.pow(x < .55 ? x / .55 : (1 - x) / .45 * .88, .9), fx: { grain: .25 } },
@@ -138,6 +166,7 @@ const Looks = (() => {
     /* ---------- Difetti di luce e di materia ---------- */
     { id: "leak", name: "Infiltrazione di luce", group: "Luce", strength: 75, variable: true, note: "Il dorso non tiene: lingue arancio dai bordi", fx: { leak: 1 } },
     { id: "halation", name: "Alone rosso", group: "Luce", strength: 80, note: "La luce attraversa l'emulsione e torna indietro arrossata", fx: { halation: 1 } },
+    { id: "dense", name: "Grana densa", group: "Materia", strength: 90, note: "Granuli morbidi e visibili anche nei neri, su qualsiasi foto", fx: { deep: 1.15 } },
     { id: "dust", name: "Polvere e graffi", group: "Materia", strength: 80, variable: true, note: "Negativo mai spolverato, passato troppe volte nel proiettore", fx: { dust: 1 } }
   ].map(look => ({ strength: 100, variable: false, kind: "film", ...look }));
 

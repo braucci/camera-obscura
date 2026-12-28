@@ -1,6 +1,6 @@
 # Camera Obscura — documentazione tecnica
 
-Versione 2.1.1. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
+Versione 2.2.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
 
 ## 1. Struttura
 
@@ -21,7 +21,7 @@ La separazione fra `core.js` e `engine.js` segue la stessa disciplina degli altr
 node test/core.test.js
 ```
 
-Le dodici prove verificano, fra l’altro, che una curva per punti crescenti resti crescente, che una pellicola neutra non alteri i pixel, che ogni voce del catalogo si compili, che le ricette citino solo trattamenti esistenti e che nessuna cornice superi il lato lungo richiesto.
+Le quindici prove verificano, fra l’altro, che una curva per punti crescenti resti crescente, che una pellicola neutra non alteri i pixel, che ogni voce del catalogo si compili, che le ricette citino solo trattamenti esistenti e che nessuna cornice superi il lato lungo richiesto.
 
 I file sono script classici e non moduli ES: i moduli non si caricano da `file://`, e l’app deve aprirsi anche con un doppio clic.
 
@@ -44,7 +44,8 @@ Ogni pellicola di `looks.js` è compilata da `Core.compile` in tre tabelle a 8 b
 1. **Matrice** 3 × 3 facoltativa, per incrociare i canali (infrarosso a colori).
 2. **Bianco e nero** con pesi `mono = [wR, wG, wB]`, oppure **saturazione** attorno alla luminanza Y = 0,2126 R + 0,7152 G + 0,0722 B (Rec. 709): C′ = Y + s (C − Y).
 3. **Curve**: la curva generale e poi quella del canale, C″ = f_canale(f_generale(C′)).
-4. **Viraggio** di ombre e luci: ΔC = Δ_ombre (1 − t)² + Δ_luci t², con t la luminanza normalizzata dopo le curve.
+4. **Rossi e azzurri** (facoltativi). `reds` dà ai pixel rossastri una saturazione propria, con peso m = (R − max(G, B)) / 70 limitato fra 0 e 1: il resto si spegne, i rossi restano accesi. `cool` sposta i soli azzurri, con peso (B − R) / 42 calcolato sui valori di partenza; gli stessi pixel non ricevono il viraggio del punto 5. Così un cielo pallido va verso il petrolio mentre un bianco neutro va verso il crema.
+5. **Viraggio** di ombre e luci: ΔC = Δ_ombre (1 − t)² + Δ_luci t², con t la luminanza normalizzata dopo le curve.
 
 ### Curve tonali
 
@@ -60,6 +61,15 @@ Le operazioni lavorano sui valori sRGB codificati (non lineari) a 8 bit per cana
 
 **Grana.** Una piastrella di rumore 512 × 512, generata dal seme, è ripetuta e fusa in «overlay». Con questa fusione lo scostamento è massimo ai mezzitoni e nullo sul nero e sul bianco puri, come sull’emulsione. Il rumore è la somma di due variabili uniformi (distribuzione triangolare). La piastrella è scalata di s = d · L / 1800, con L il lato lungo in pixel e d la dimensione relativa; una seconda ottava a 2,6 s aggiunge gli addensamenti. Esempio: con *Dimensione della grana* al 50 % si ha d = 0,6 + 0,5 · 2 = 1,6; su un file di 6000 px, s = 1,6 · 6000 / 1800 ≈ 5,3 px per granulo. Sotto s = 1 l’ampiezza è ridotta, perché i granuli più piccoli di un pixel si mediano. Se un livello in bianco e nero è acceso con intensità di almeno il 60 %, la grana finale diventa monocromatica.
 
+**Grana densa.** Il modello precedente si annulla sul nero. In quattordici fotografie di riferimento, con lato lungo di 1437 px, la grana misurata nelle zone uniformi ha invece questa deviazione standard (mediana, in livelli su 255):
+
+| Luminanza | 0–25 | 25–60 | 60–100 | 100–140 | 140–180 | 180–215 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Misurata | 8,1 | 11,5 | 11,9 | 11,2 | 9,9 | 7,7 |
+| Simulata | 7,7 | 11,8 | 12,3 | 11,6 | 10,3 | 8,2 |
+
+`denseGrain` somma quindi alla luminosità un rumore quasi privo di colore, la cui ampiezza segue `Core.GRAIN_PROFILE`; i granuli sono ampi 1,35 px alla stessa risoluzione e scalano con l’immagine. Ipotesi: le fotografie erano JPEG, quindi i valori comprendono anche la compressione. I valori simulati sono stati misurati su campiture grigie con granuli di 1,5 px. Il cursore **Grana nelle ombre** del pannello Pellicola passa con continuità da un modello all’altro.
+
 **Alonatura.** Si estraggono le alte luci sopra una soglia, pesate con il quadrato dell’eccedenza, si colorano di rosso-arancio, si sfocano con raggio 0,024 L e si sommano in «screen». Riproduce la luce che attraversa l’emulsione, rimbalza sul dorso e torna a impressionare lo strato sensibile al rosso.
 
 **Diffusione.** Stesso procedimento senza colorazione e con raggio 0,03 L.
@@ -71,6 +81,17 @@ Le operazioni lavorano sui valori sRGB codificati (non lineari) a 8 bit per cana
 ### Effetti a disposizione variabile
 
 Ogni effetto ha una disposizione di riferimento (seme fisso) e una casuale (seme del livello). *Variabilità* sposta ciascuna estrazione dalla prima verso la seconda; a zero l’effetto è sempre identico. Il seme è salvato nel livello, quindi anteprima, annullamento ed esportazione coincidono.
+
+### Effetti di scena (famiglia Onirico)
+
+I trattamenti con `scene: true` avvengono davanti all’obiettivo. Aggiunti dai provini, entrano sotto il primo livello che non è di scena: se il mosso venisse dopo la pellicola, striscerebbe anche la grana.
+
+- **Mosso** (`trail`): media di 2ⁿ copie lungo una traiettoria, ottenuta con n fusioni al 50 % in cui lo spostamento si dimezza ogni volta. Per una scia di 100 px bastano n = ⌈log₂(100 / 1,4)⌉ = 7 fusioni, invece di 128 copie. La traiettoria è rettilinea in *Inseguimento*, circolare in *Battito d’ali*. Oltre 3200 px di lato lungo la parte mossa si calcola su una copia ridotta.
+- **Soggetto** (`focusPoint`): su una griglia di 36 × 36 si stima dove si concentrano contrasto e colore, con preferenza per il centro; la zona resta leggibile. È una stima statistica, non un riconoscimento di persone o animali: può sbagliare.
+- **Forme in primo piano**: sagome disegnate dal codice (`birdPath`, `plume`), tinte con il tono scuro della scena, mosse, sfocate e tenute lontane dal soggetto.
+- **Specchio d’acqua**: ogni riga pesca dalla scena capovolta, con uno spostamento orizzontale che cresce verso chi guarda.
+
+Tempi in Chrome su una sorgente simulata di 6000 × 4000 px, per singolo effetto: anteprima a 1100 px fra 3 e 260 ms, piena risoluzione fra 0,1 e 1,9 s.
 
 ## 5. Ritaglio e cornici
 

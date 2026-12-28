@@ -100,6 +100,22 @@ test("la cornice non supera mai il lato lungo richiesto", () => {
   }
 });
 
+test("i rossi e gli azzurri seguono regole proprie, i grigi no", () => {
+  const k = Core.compile({ sat: 0, reds: 1, cool: [-20, 0, 10] }), look = (...p) => { const d = pixel(...p); Core.applyLook(d, k); return [...d].slice(0, 3); };
+  assert.deepEqual(look(200, 40, 40), [200, 40, 40]); // rosso pieno: saturazione conservata
+  const grey = look(120, 120, 120); assert.deepEqual(grey, [120, 120, 120]);
+  const sky = look(60, 100, 180); assert.ok(sky[2] - sky[0] === 30, "l'azzurro spento riceve solo lo spostamento freddo");
+});
+
+test("la grana densa resta viva nei neri e cala sulle luci", () => {
+  const P = Core.GRAIN_PROFILE; assert.equal(P.length, 256);
+  assert.ok(P[0] >= 0.75 && Math.max(...P) <= 1.001 && P[255] < P[128] && P[255] > 0.3);
+});
+
+test("gli effetti davanti all'obiettivo precedono le pellicole nelle ricette", () => {
+  for (const f of Recipes.families) { let film = false; for (const [id] of f.layers) { if (Looks.byId[id].scene) assert.ok(!film, f.name); else film = true; } }
+});
+
 test("lo stato neutro è una copia nuova a ogni chiamata", () => {
   const a = Core.blank(), b = Core.blank(); a.light.exposure = 50; a.layers.push(1);
   assert.equal(b.light.exposure, 0); assert.equal(b.layers.length, 0);

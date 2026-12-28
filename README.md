@@ -2,7 +2,7 @@
 
 Atelier fotografico di Biagio Raucci. Una camera oscura nel browser: si apre una fotografia, la si sviluppa come su pellicola e la si esporta. Tutti i calcoli avvengono sul dispositivo; nessuna immagine lascia il computer, il tablet o il telefono.
 
-Versione 2.1.1 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
+Versione 2.2.0 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
 
 ## Avvio
 
@@ -30,16 +30,23 @@ La guida (pulsante **?**, oppure **Guida** nel pannello Livelli) elenca gesti e 
 | Colore | Negativo gentile, Pastello d’agosto, Invertibile satura, Tungsteno notturno, Cinema sbiadito, Istantanea, Sviluppo incrociato, Salto di sbianca, Scala rossa, Ambra e petrolio, Rosso urbano, Ora blu, Colore velato |
 | Scadute | Scaduta nel 1998, Dimenticata in soffitta, Rullino ritrovato, Diapositiva virata, Rivelatore esausto |
 | B/N | Lastra lenta, Tirata a 3200, Ortocromatica, Infrarosso, Viraggio seppia, Viraggio al selenio, Cianotipia, Stampa lith, Carta baritata, Grana di strada, Silver Silence |
+| Onirico | Cielo e piuma, Crepuscolo cipria, Laguna, Ultima luce, Inseguimento, Battito d’ali, Quinte sfocate, Canneto, Ombra in volo, Stormo, Velo rosso, Specchio d’acqua |
 | Astratto | Solarizzazione, Infrarosso a colori, Doppia esposizione, Foro stenopeico, Lente di plastica, Velo di diffusione, Frange cromatiche, Mosso pittorico |
-| Materia | Polvere e graffi, Vetro bagnato, Nebbia, Vetro appannato, Riflessi sovrapposti, Stampa materica, Fuoco selettivo |
+| Materia | Grana densa, Polvere e graffi, Vetro bagnato, Nebbia, Vetro appannato, Riflessi sovrapposti, Stampa materica, Fuoco selettivo |
 | Luce | Infiltrazione di luce, Alone rosso, Luci calde, Flare ottico, Bokeh notturno, Luce caravaggesca, Controluce |
 | ASCII | Stampa ASCII |
+
+### La famiglia Onirico
+
+Quattro pellicole (azzurri petrolio, bianchi crema, rossi che restano accesi, grana viva anche nei neri) e otto effetti che accadono davanti all’obiettivo: mossi, forme fuori fuoco in primo piano, ombre e uccelli in volo, luce rossa, acqua. Gli effetti di scena si inseriscono da soli sotto le pellicole già accese, così la grana resta in superficie; l’ordine si può sempre cambiare in **Livelli**. L’app cerca da sé il soggetto e lo lascia leggibile: se sceglie male, **Nuova variante** cambia la disposizione.
+
+Un buon punto di partenza: *Inseguimento* con *Cielo e piuma*, *Quinte sfocate* con *Ultima luce*, *Specchio d’acqua* con *Laguna*.
 
 Le pellicole sono interpretazioni di famiglie di emulsioni e di processi, non riproduzioni misurate di prodotti commerciali.
 
 ## Ricette
 
-La famiglia **Ricette**, nel pannello Provini, raccoglie le tue ricette e tre proposte estratte a caso fra ventidue famiglie. **Salva sviluppo** conserva livelli, luce e pellicola con un nome; la ricetta resta nel browser e si applica a qualsiasi foto. Le frecce accanto esportano e importano le ricette in un file `camera-obscura-ricette.json`, utile per portarle dal Mac all’iPad.
+La famiglia **Ricette**, nel pannello Provini, raccoglie le tue ricette e tre proposte estratte a caso fra trenta famiglie. **Salva sviluppo** conserva livelli, luce e pellicola con un nome; la ricetta resta nel browser e si applica a qualsiasi foto. Le frecce accanto esportano e importano le ricette in un file `camera-obscura-ricette.json`, utile per portarle dal Mac all’iPad.
 
 ## Cornici e firma
 

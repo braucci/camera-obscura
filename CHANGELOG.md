@@ -2,6 +2,15 @@
 
 Il progetto segue il versionamento semantico.
 
+## 2.2.0 — 28 dicembre 2026
+
+- Nuova famiglia **Onirico**, dodici trattamenti: le pellicole Cielo e piuma, Crepuscolo cipria, Laguna e Ultima luce; gli effetti Inseguimento, Battito d’ali, Quinte sfocate, Canneto, Ombra in volo, Stormo, Velo rosso e Specchio d’acqua. In tutto i trattamenti sono 65.
+- **Grana densa**, viva anche nei neri, tarata su misure fatte su fotografie di riferimento; nel pannello Pellicola il cursore **Grana nelle ombre** la dosa su qualsiasi sviluppo.
+- Le pellicole possono trattare rossi e azzurri in modo distinto dal resto dell’immagine.
+- Gli effetti di scena entrano da soli sotto le pellicole e lasciano leggibile il soggetto.
+- Otto nuove famiglie di ricette casuali, trenta in tutto.
+- Il cursore rapido sotto i provini segue l’ultimo trattamento scelto.
+
 ## 2.1.1 — 27 dicembre 2026
 
 - Corretti i provini, che nelle finestre larghe fra 900 e 1300 px andavano su una sola colonna.

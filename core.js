@@ -6,7 +6,7 @@
  * (vedi test/core.test.js), senza bisogno di un browser.
  */
 const Core = (() => {
-  const VERSION = "2.1.1";
+  const VERSION = "2.2.0";
 
   const clamp = (n, lo = 0, hi = 255) => (n < lo ? lo : n > hi ? hi : n);
   const smooth = t => t * t * (3 - 2 * t);
@@ -60,7 +60,7 @@ const Core = (() => {
   }
 
   const IDENTITY = [[0, 0], [1, 1]];
-  const COLOUR_KEYS = ["curve", "r", "g", "b", "sat", "mono", "matrix", "shadows", "highs"];
+  const COLOUR_KEYS = ["curve", "r", "g", "b", "sat", "reds", "cool", "mono", "matrix", "shadows", "highs"];
   const hasColour = def => COLOUR_KEYS.some(k => def[k] !== undefined);
 
   /* Traduce la descrizione di una pellicola (looks.js) in tabelle pronte:
@@ -93,26 +93,32 @@ const Core = (() => {
         return table;
       });
     }
-    return { luts, tint, sat: def.sat === undefined ? 1 : def.sat, mono: def.mono || null, matrix: def.matrix || null };
+    return { luts, tint, sat: def.sat === undefined ? 1 : def.sat, reds: def.reds === undefined ? null : def.reds, cool: def.cool || null, mono: def.mono || null, matrix: def.matrix || null };
   }
 
   /* Applica una pellicola compilata a un blocco di pixel RGBA.
      Ordine: matrice (incroci fra canali) → bianco e nero oppure saturazione
      → curve → viraggio. L'array Uint8ClampedArray arrotonda e limita da sé. */
   function applyLook(data, k) {
-    const LR = k.luts[0], LG = k.luts[1], LB = k.luts[2], M = k.matrix, mono = k.mono, sat = k.sat, T = k.tint;
+    const LR = k.luts[0], LG = k.luts[1], LB = k.luts[2], M = k.matrix, mono = k.mono, sat = k.sat, reds = k.reds, cool = k.cool, T = k.tint;
     for (let i = 0; i < data.length; i += 4) {
       let r = data[i], g = data[i + 1], b = data[i + 2];
+      // Gli azzurri si riconoscono sui valori di partenza: un cielo pallido resta distinto da un bianco.
+      let sky = cool ? (b - r) / 42 : 0; sky = sky < 0 ? 0 : sky > 1 ? 1 : sky;
       if (M) {
         const R = M[0] * r + M[1] * g + M[2] * b, G = M[3] * r + M[4] * g + M[5] * b, B = M[6] * r + M[7] * g + M[8] * b;
         r = R; g = G; b = B;
       }
       if (mono) r = g = b = mono[0] * r + mono[1] * g + mono[2] * b;
-      else if (sat !== 1) { const y = luma(r, g, b); r = y + (r - y) * sat; g = y + (g - y) * sat; b = y + (b - y) * sat; }
+      else if (reds !== null) { // i rossi hanno una saturazione propria: restano accesi mentre il resto si spegne
+        let m = (r - (g > b ? g : b)) / 70; m = m < 0 ? 0 : m > 1 ? 1 : m;
+        const y = luma(r, g, b), s = sat + (reds - sat) * m; r = y + (r - y) * s; g = y + (g - y) * s; b = y + (b - y) * s;
+      } else if (sat !== 1) { const y = luma(r, g, b); r = y + (r - y) * sat; g = y + (g - y) * sat; b = y + (b - y) * sat; }
       r = LR[r < 0 ? 0 : r > 255 ? 255 : (r + 0.5) | 0];
       g = LG[g < 0 ? 0 : g > 255 ? 255 : (g + 0.5) | 0];
       b = LB[b < 0 ? 0 : b > 255 ? 255 : (b + 0.5) | 0];
-      if (T) { const y = (luma(r, g, b) + 0.5) | 0; r += T[0][y]; g += T[1][y]; b += T[2][y]; }
+      if (T) { const y = (luma(r, g, b) + 0.5) | 0; const q = 1 - sky; r += T[0][y] * q; g += T[1][y] * q; b += T[2][y] * q; }
+      if (sky) { r += cool[0] * sky; g += cool[1] * sky; b += cool[2] * sky; }
       data[i] = r; data[i + 1] = g; data[i + 2] = b;
     }
   }
@@ -169,10 +175,15 @@ const Core = (() => {
     return { iw, ih, W: box.W, H: box.H, x: box.x, y: box.y };
   }
 
+  /* Ampiezza della grana densa in funzione della luminanza (0…1), relativa
+     al massimo. I valori sono misurati su quattordici fotografie di
+     riferimento: la grana resta viva nei neri e cala solo sulle luci. */
+  const GRAIN_PROFILE = curve([[0, .8], [.05, .86], [.17, .97], [.31, 1], [.47, .95], [.63, .84], [.77, .67], [1, .4]]);
+
   // Stato neutro di uno sviluppo: è anche la definizione dei valori predefiniti.
   const blank = () => ({
     light: { exposure: 0, contrast: 0, saturation: 0, temp: 0, tint: 0, high: 0, shadow: 0, sharp: 0, blur: 0 },
-    film: { grain: 0, grainSize: 50, halation: 0, bloom: 0, fade: 0, leak: 0, dust: 0, vignette: 0,
+    film: { grain: 0, grainSize: 50, grainDeep: 0, halation: 0, bloom: 0, fade: 0, leak: 0, dust: 0, vignette: 0,
             frame: "none", edge: "RAUCCI 400", sign: false, signature: "Biagio Raucci", seed: 4117 },
     crop: { ratio: "original", zoom: 100, x: 50, y: 50, rotation: 0, angle: 0, flip: false },
     ascii: { palette: "color", set: "classic", cols: 175, light: false },
@@ -180,7 +191,7 @@ const Core = (() => {
   });
 
   return { VERSION, clamp, smooth, luma, rng, hash, curve, compile, applyLook, hasColour,
-           geometry, straightenScale, FRAMES, frameBox, layout, blank };
+           geometry, straightenScale, FRAMES, frameBox, layout, GRAIN_PROFILE, blank };
 })();
 
 if (typeof module !== "undefined") module.exports = Core;

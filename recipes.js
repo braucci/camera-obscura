@@ -34,6 +34,15 @@ const Recipes = (() => {
     { name: "Carta al selenio", layers: [["slow", 100, 100], ["selenium", 45, 85]], light: { contrast: [0, 12] }, film: { grain: [6, 14], frame: "white" } },
     { name: "Giocattolo di plastica", layers: [["plastic", 65, 92], ["cross", 20, 50]], light: { saturation: [0, 12] } },
     { name: "Stenopeica al mare", layers: [["cinema", 30, 60], ["pinhole", 55, 85]], light: { exposure: [0, 14], temp: [-6, 6] } },
+    // Famiglie oniriche: prima ciò che accade davanti all'obiettivo, poi la pellicola
+    { name: "Corsa controvento", layers: [["chase", 85, 100], ["plume", 80, 95]], light: { exposure: [-6, 10] }, film: { vignette: [4, 14] } },
+    { name: "Sotto le ali", layers: [["wings", 80, 96], ["lastlight", 78, 94]], light: { shadow: [2, 12] } },
+    { name: "Ombra sul deserto", layers: [["flight", 80, 95], ["lagoon", 65, 90]], light: { exposure: [4, 20], temp: [2, 12] } },
+    { name: "Stormo al tramonto", layers: [["flock", 88, 98], ["lastlight", 65, 88]], light: { temp: [0, 12] } },
+    { name: "Fra le canne", layers: [["reeds", 75, 95], ["plume", 78, 95]], light: { contrast: [-8, 4] } },
+    { name: "Lago fermo", layers: [["stillwater", 92, 100], ["lagoon", 70, 92]], light: { exposure: [4, 18] } },
+    { name: "Orizzonte di brace", layers: [["redveil", 70, 95], ["powder", 65, 90]], light: { saturation: [0, 10] } },
+    { name: "Battito", layers: [["wingbeat", 85, 100], ["plume", 78, 95]], light: { exposure: [0, 12] }, film: { bloom: [6, 18] } },
     { name: "Bagno di lith", layers: [["lith", 100, 100], ["dust", 10, 30]], light: { shadow: [0, 12] }, film: { fade: [0, 12] } }
   ];
 
