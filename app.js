@@ -28,6 +28,8 @@
     flip: '<path d="M12 3v18M9 7 4 12l5 5zM15 7l5 5-5 5z"/>', split: '<path d="m9 7-5 5 5 5m6-10 5 5-5 5"/>',
     turn: '<rect x="8.5" y="3" width="8" height="13" rx="1.5" transform="rotate(-14 12.5 9.5)"/><path d="M4 13a8.5 8.5 0 0 0 9 8m-3-2.6L13 21l-2.6 2.6"/>',
     help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.3a2.8 2.8 0 1 1 4 2.6c-.9.5-1.3 1-1.3 2.1m0 3v.2"/>',
+    wand: '<path d="m4 20 10.5-10.5M13 8l3 3M17 3v4M15 5h4M20.5 10v3M19 11.5h3M8.5 3.5v3M7 5h3"/>', alert: '<path d="M12 4 2.5 20h19zM12 10v5m0 2.4v.3"/>',
+    dropper: '<path d="M11.5 8.5 4 16v4h4l7.5-7.5M9.5 6.5l8 8M13 10l3.3-3.3a2.3 2.3 0 0 1 3.2 0 2.3 2.3 0 0 1 0-3.2L17 7"/>',
     dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><g fill="currentColor" stroke="none"><circle cx="8" cy="8" r="1.25"/><circle cx="16" cy="8" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="8" cy="16" r="1.25"/><circle cx="16" cy="16" r="1.25"/></g>'
   };
   const icon = n => '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[n] + "</svg>";
@@ -39,7 +41,7 @@
   /* Preferenze personali, conservate nel browser                        */
   /* ------------------------------------------------------------------ */
   const PREF_KEY = "camera-obscura";
-  const prefs = { edge: "RAUCCI 400", signature: "Biagio Raucci", sign: false, type: "image/jpeg", resolution: "0", quality: 92, grow: true, recipes: [] };
+  const prefs = { edge: "RAUCCI 400", signature: "Biagio Raucci", sign: false, type: "image/jpeg", resolution: "0", quality: 92, grow: true, closed: [], recipes: [] };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || "{}")); } catch (e) { /* archivio non disponibile: si lavora senza */ }
   if (!Array.isArray(prefs.recipes)) prefs.recipes = [];
   function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) { /* idem */ } }
@@ -75,33 +77,61 @@
   /* Cursori                                                             */
   /* ------------------------------------------------------------------ */
   /* Un solo costruttore per tutti i cursori. I bipolari (minimo negativo)
-     riempiono la traccia dal centro; il doppio clic riporta al valore
-     predefinito; durante il trascinamento l'anteprima è in bozza. */
+     riempiono la traccia dal centro. Tre modi di regolare, dal più rapido al
+     più fine: la manopola; il nome, che trascinato la muove a un quarto della
+     velocità; il numero, che si scrive o si sposta con le frecce.
+     Durante il movimento l'anteprima è in bozza. */
   function slider(host, spec, { get, set, history = true, update = () => {}, refresh = true }) {
-    const row = document.createElement("label"); row.className = "slider";
-    const line = document.createElement("span"); line.className = "rowlabel";
-    const name = document.createElement("span"); name.textContent = spec.label;
-    const out = document.createElement("span"); out.className = "readout"; line.append(name, out);
+    const row = document.createElement("div"); row.className = "slider";
+    const line = document.createElement("div"); line.className = "rowlabel";
+    const name = document.createElement("span"); name.className = "name"; name.textContent = spec.label; name.title = "Trascina per regolare con finezza, doppio clic per azzerare";
+    const out = document.createElement("input"); out.className = "readout"; out.type = "text"; out.inputMode = spec.min < 0 ? "text" : "decimal"; out.autocomplete = "off"; out.spellcheck = false; out.setAttribute("aria-label", (spec.full || spec.label) + ", valore"); line.append(name, out);
     const input = document.createElement("input"); input.type = "range"; input.min = spec.min; input.max = spec.max; input.step = spec.step || 1;
-    input.setAttribute("aria-label", spec.label); row.append(line, input); host.append(row);
-    const zero = spec.min < 0 ? 0 : spec.min, def = spec.def === undefined ? zero : spec.def, span = spec.max - spec.min;
+    if (spec.track) { input.classList.add("tinted"); input.style.setProperty("--track", spec.track); }
+    input.setAttribute("aria-label", spec.full || spec.label); row.append(line, input); host.append(row);
+    const step = spec.step || 1, zero = spec.min < 0 ? 0 : spec.min, def = spec.def === undefined ? zero : spec.def, span = spec.max - spec.min;
+    const snap = v => Math.max(spec.min, Math.min(spec.max, Math.round(v / step) * step));
+    const text = () => (spec.format ? spec.format(get()) : String(get()));
     function paint() {
-      const v = get(); input.value = v; out.textContent = spec.format ? spec.format(v) : String(v);
+      const v = get(); input.value = v; if (document.activeElement !== out) out.value = text(); out.style.width = "calc(" + Math.max(3, text().length) + "ch + 12px)";
       const a = (Math.min(v, zero) - spec.min) / span * 100, b = (Math.max(v, zero) - spec.min) / span * 100;
       input.style.setProperty("--a", a + "%"); input.style.setProperty("--b", b + "%");
-      input.setAttribute("aria-valuetext", out.textContent); row.classList.toggle("moved", v !== def);
+      input.setAttribute("aria-valuetext", text()); row.classList.toggle("moved", v !== def);
     }
     let captured = false;
-    if (history) input.addEventListener("pointerdown", () => grip(row));
     function change(v, draft) {
+      if (v === get()) return;
       if (history && !captured) { remember(); captured = true; }
       set(v); paint(); update();
       if (history) { if (view === "before") { view = "after"; syncView(); } schedule(draft); }
     }
+    const settle = () => { if (captured) { captured = false; if (history) schedule(false); } };
+    if (history) input.addEventListener("pointerdown", () => grip(row));
     input.oninput = () => { change(Number(input.value), true); if (history) lift(); };
-    input.onchange = input.onblur = () => { if (captured) { captured = false; if (history) schedule(false); } };
-    row.ondblclick = e => { if (e.target === input || get() === def) return; e.preventDefault(); change(def, false); captured = false; };
-    line.title = "Doppio clic per azzerare";
+    input.onchange = input.onblur = settle;
+    input.onkeydown = e => { if (e.shiftKey && /^Arrow/.test(e.key)) { e.preventDefault(); change(snap(get() + (/Up|Right/.test(e.key) ? 10 : -10) * step), true); } };
+    // Il numero: virgola o punto, con o senza unità. Le frecce lo spostano di un passo.
+    const unit = spec.unit || 1, typed = () => { const m = out.value.replace(/\s/g, "").replace(/[−–]/g, "-").replace(",", ".").match(/[-+]?\d*\.?\d+/); if (m) change(snap(Number(m[0]) * unit), false); };
+    out.onfocus = () => out.select();
+    out.onblur = () => { typed(); settle(); out.value = text(); getSelection().removeAllRanges(); };
+    out.onkeydown = e => {
+      if (e.key === "Enter") out.blur();
+      else if (e.key === "Escape") { out.value = text(); out.blur(); }
+      else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); typed(); change(snap(get() + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1) * step), true); out.value = text(); out.select(); }
+    };
+    // Il nome: trascinamento a un quarto della velocità; due tocchi azzerano.
+    let hold = null, tapped = 0;
+    const reset = () => { change(def, false); settle(); };
+    name.addEventListener("pointerdown", e => { if (e.button) return; hold = { x: e.clientX, v: get(), moved: false }; name.setPointerCapture(e.pointerId); if (history) grip(row); });
+    name.addEventListener("pointermove", e => {
+      if (!hold) return; const dx = e.clientX - hold.x; if (!hold.moved && Math.abs(dx) < 3) return;
+      hold.moved = true; change(snap(hold.v + dx / Math.max(80, input.clientWidth) * span / 4), true); if (history) lift();
+    });
+    for (const type of ["pointerup", "pointercancel"]) name.addEventListener(type, e => {
+      if (!hold) return; const moved = hold.moved; hold = null; settle();
+      if (!moved && type === "pointerup") { if (e.timeStamp - tapped < 380) { tapped = 0; reset(); } else tapped = e.timeStamp; }
+    });
+    line.ondblclick = e => { if (e.target === line) reset(); };
     paint(); if (refresh) controls.push(paint);
     return input;
   }
@@ -109,19 +139,153 @@
   const ev = v => (v > 0 ? "+" : "") + (v / 100).toLocaleString("it-IT", { minimumFractionDigits: 2 }) + " EV";
   const degrees = v => (v > 0 ? "+" : "") + (v / 10).toLocaleString("it-IT", { minimumFractionDigits: 1 }) + "°";
 
-  // Luce e colore
-  const manual = [
-    ["exposure", "Luminosità", -200, 200, ev], ["contrast", "Contrasto", -100, 100, signed], ["saturation", "Saturazione", -100, 100, signed],
-    ["temp", "Temperatura", -100, 100, signed], ["tint", "Tinta", -100, 100, signed],
-    ["high", "Alte luci", -100, 100, signed], ["shadow", "Ombre", -100, 100, signed], ["sharp", "Nitidezza", 0, 100, pct], ["blur", "Sfocatura", 0, 100, pct]
-  ];
-  const advanced = document.createElement("details"); advanced.className = "advanced";
-  advanced.innerHTML = "<summary>Altre regolazioni<i>" + icon("down") + "</i></summary><div class='fields'></div>";
-  const mainLight = document.createElement("div"); mainLight.className = "fields"; $("manual").append(mainLight, advanced);
-  manual.forEach(([k, label, min, max, format], i) => {
-    slider(i < 5 ? mainLight : advanced.lastElementChild, { label, min, max, format }, { get: () => state.light[k], set: v => (state.light[k] = v) });
+  /* ------------------------------------------------------------------ */
+  /* Luce e colore                                                       */
+  /* ------------------------------------------------------------------ */
+  /* Ogni banco è un gruppo di comandi con il proprio azzeramento. Le chiavi
+     sono quelle di Develop.blank(); intervalli e valori neutri vengono da lì. */
+  const BENCHES = {
+    tone: [["exposure", "Esposizione", ev], ["contrast", "Contrasto"], ["high", "Alte luci"], ["shadow", "Ombre"], ["white", "Bianchi"], ["black", "Neri"]],
+    curve: [["curve"]],
+    presence: [["texture", "Trama"], ["clarity", "Chiarezza"], ["dehaze", "Rimuovi foschia"]],
+    detail: [["sharp", "Nitidezza", pct], ["sharpRadius", "Raggio della nitidezza", pct], ["sharpMask", "Soglia della nitidezza", pct], ["noise", "Riduzione del rumore", pct], ["blur", "Sfocatura", pct]],
+    balance: [["temp", "Temperatura", null, "linear-gradient(to right, #4f7fc4, #8b8a86 50%, #d99a3c)"], ["tint", "Tinta", null, "linear-gradient(to right, #5fa05a, #8b8a86 50%, #b765a8)"]],
+    intensity: [["vibrance", "Vividezza"], ["saturation", "Saturazione"]],
+    mix: [["mix"]], grade: [["grade"]]
+  };
+  const LIGHT = ["tone", "curve", "presence", "detail"], COLOUR = ["balance", "intensity", "mix", "grade"], neutralLight = Develop.blank();
+  const benchKeys = id => BENCHES[id].map(c => c[0]), touched = k => JSON.stringify(state.light[k]) !== JSON.stringify(neutralLight[k]);
+  const zeroBenches = ids => mutate(() => { const b = Develop.blank(); ids.flatMap(benchKeys).forEach(k => (state.light[k] = b[k])); });
+  function syncBenches() { for (const id in BENCHES) document.querySelector(`[data-bench=${id}]`).classList.toggle("moved", benchKeys(id).some(touched)); }
+  for (const id in BENCHES) {
+    const el = document.querySelector(`[data-bench=${id}]`), host = $("set-" + id);
+    el.open = !(prefs.closed || []).includes(id);
+    el.addEventListener("toggle", () => { prefs.closed = Object.keys(BENCHES).filter(k => !document.querySelector(`[data-bench=${k}]`).open); savePrefs(); if (id === "curve") drawCurve(); });
+    el.querySelector(".bench-reset").onclick = e => { e.preventDefault(); zeroBenches([id]); };
+    for (const [k, label, format, track] of BENCHES[id]) if (label) {
+      const [min, max, def] = Develop.RANGE[k];
+      slider(host, { label, min, max, def, format: format || signed, unit: k === "exposure" ? 100 : 1, track }, { get: () => state.light[k], set: v => (state.light[k] = v), update: syncBenches });
+    }
+  }
+  $("zero").onclick = () => zeroBenches(LIGHT); $("zero-colour").onclick = () => zeroBenches(COLOUR);
+  $("auto").onclick = () => { if (img) { mutate(() => Object.assign(state.light, D.auto(img, state))); announce("Base automatica: ritoccala come preferisci"); } };
+
+  // Miscelatore: si sceglie una famiglia di colore, poi se ne regolano tinta, saturazione e luminosità.
+  const hsl = (h, s = 58, l = 50) => `hsl(${(h + 360) % 360} ${s}% ${l}%)`;
+  let band = 0;
+  Develop.BANDS.forEach(([label, hue], i) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "band"; b.title = label; b.setAttribute("aria-label", label); b.style.setProperty("--ink", hsl(hue)); b.onclick = () => setBand(i); $("bands").append(b);
   });
-  $("zero").onclick = () => mutate(() => (state.light = D.blank().light));
+  const bandName = document.createElement("p"); bandName.className = "band-name"; $("set-mix").before(bandName);
+  const mixTracks = { h: h => `linear-gradient(to right, ${hsl(h - 32)}, ${hsl(h)}, ${hsl(h + 32)})`, s: h => `linear-gradient(to right, ${hsl(h, 0, 48)}, ${hsl(h, 45)}, ${hsl(h, 90)})`, l: h => `linear-gradient(to right, ${hsl(h, 60, 16)}, ${hsl(h, 60, 46)}, ${hsl(h, 60, 78)})` };
+  const mixInputs = [["h", "Tinta"], ["s", "Saturazione"], ["l", "Luminosità"]].map(([m, label]) => [m, slider($("set-mix"), { label, full: label + " della famiglia scelta", min: -100, max: 100, format: signed, track: "none" }, { get: () => state.light.mix[m][band], set: v => (state.light.mix[m][band] = v), update: () => { syncBenches(); syncBands(); } })]);
+  function syncBands() {
+    [...$("bands").children].forEach((b, i) => { b.setAttribute("aria-pressed", i === band); b.classList.toggle("moved", ["h", "s", "l"].some(m => state.light.mix[m][i])); });
+    bandName.textContent = Develop.BANDS[band][0]; mixInputs.forEach(([m, input]) => input.style.setProperty("--track", mixTracks[m](Develop.BANDS[band][1])));
+  }
+  function setBand(i) { band = i; controls.forEach(fn => fn()); syncBands(); }
+
+  // Viraggio: tinta e intensità separate per ombre, mezzitoni e luci.
+  const RAINBOW = "linear-gradient(to right, " + Array.from({ length: 13 }, (_, i) => hsl(i * 30, 70, 52)).join(", ") + ")";
+  const zoneSwatches = [["shadow", "Ombre"], ["mid", "Mezzitoni"], ["high", "Luci"]].map(([z, label]) => {
+    const zone = document.createElement("div"); zone.className = "zone"; const head = document.createElement("p"), swatch = document.createElement("i"); head.append(swatch, label); zone.append(head); $("set-grade").append(zone);
+    const at = i => ({ get: () => state.light.grade[z][i], set: v => (state.light.grade[z][i] = v), update: () => { syncBenches(); syncZones(); } });
+    slider(zone, { label: "Tinta", full: label + ", tinta", min: 0, max: 360, def: neutralLight.grade[z][0], format: v => v + "°", track: RAINBOW }, at(0));
+    slider(zone, { label: "Intensità", full: label + ", intensità", min: 0, max: 100, format: pct }, at(1));
+    return () => { const [h, s] = state.light.grade[z]; swatch.style.background = hsl(h, s ? 30 + s * 0.6 : 0, 50); };
+  });
+  slider($("set-grade"), { label: "Bilanciamento fra ombre e luci", min: -100, max: 100, format: signed }, { get: () => state.light.grade.balance, set: v => (state.light.grade.balance = v), update: syncBenches });
+  function syncZones() { zoneSwatches.forEach(fn => fn()); }
+
+  /* ---------- Curva tonale ---------- */
+  /* Il grafico ha i toni di partenza in orizzontale e quelli d'arrivo in
+     verticale; sullo sfondo c'è l'istogramma. La curva è la stessa cubica
+     monotona usata dal motore, quindi ciò che si vede è ciò che si applica. */
+  const CHANNELS = [["rgb", "RGB", "#ece7dc"], ["r", "Rosso", "#dd6455"], ["g", "Verde", "#76b36c"], ["b", "Blu", "#6a9be0"]], curveBox = $("curve"), CURVE_PAD = 8;
+  let channel = "rgb", point = 1, pull = null, counts = null;
+  const points = () => state.light.curve[channel];
+  CHANNELS.forEach(([k, label, ink]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.dataset.channel = k; b.style.setProperty("--ink", ink);
+    b.onclick = () => { channel = k; point = points().length - 1; drawCurve(); }; $("curve-channels").append(b);
+  });
+  function drawCurve() {
+    if (tab !== "light" || !curveBox.clientWidth) return;
+    const k = Math.min(devicePixelRatio || 1, 2), w = Math.round(curveBox.clientWidth * k), h = Math.round(curveBox.clientHeight * k); if (curveBox.width !== w || curveBox.height !== h) { curveBox.width = w; curveBox.height = h; }
+    const g = curveBox.getContext("2d"), pts = points(), ink = CHANNELS.find(c => c[0] === channel)[2]; point = Math.min(point, pts.length - 1);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); const edge = CURVE_PAD * k; g.setTransform((w - 2 * edge) / w, 0, 0, (h - 2 * edge) / h, edge, edge); if (counts) paintCounts(g, w, h, channel === "rgb" ? [0, 1, 2] : ["r", "g", "b"].indexOf(channel) === -1 ? [] : [["r", "g", "b"].indexOf(channel)], 0.3);
+    g.strokeStyle = "#ffffff1c"; g.lineWidth = k; g.beginPath(); for (let i = 1; i < 4; i++) { g.moveTo(w * i / 4, 0); g.lineTo(w * i / 4, h); g.moveTo(0, h * i / 4); g.lineTo(w, h * i / 4); } g.moveTo(0, h); g.lineTo(w, 0); g.stroke();
+    // le altre curve già modificate restano visibili in trasparenza
+    for (const [c, , color] of CHANNELS) if (c === channel || !Develop.isFlat(state.light.curve[c])) {
+      const t = Core.curve(state.light.curve[c]); g.globalAlpha = c === channel ? 1 : 0.35; g.strokeStyle = color; g.lineWidth = (c === channel ? 1.8 : 1.2) * k; g.beginPath(); for (let i = 0; i < 256; i++) g.lineTo(i / 255 * w, h - t[i] * h); g.stroke();
+    }
+    g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, 0, 0); pts.forEach(([x, y], i) => { g.beginPath(); g.arc(edge + x * (w - 2 * edge), h - edge - y * (h - 2 * edge), (i === point ? 5.5 : 4) * k, 0, 7); g.fillStyle = i === point ? ink : "#1e1e1e"; g.fill(); g.strokeStyle = ink; g.lineWidth = 1.5 * k; g.stroke(); });
+    [...$("curve-channels").children].forEach(b => { b.setAttribute("aria-pressed", b.dataset.channel === channel); b.classList.toggle("moved", !Develop.isFlat(state.light.curve[b.dataset.channel])); });
+    for (const [id, axis] of [["curve-in", 0], ["curve-out", 1]]) if (document.activeElement !== $(id)) $(id).value = Math.round(pts[point][axis] * 255);
+    $("curve-drop").disabled = point === 0 || point === pts.length - 1;
+  }
+  function curveChanged(draft) { if (view === "before") { view = "after"; syncView(); } syncBenches(); drawCurve(); schedule(draft); }
+  function placePoint(i, x, y) { // un punto resta sempre fra i due vicini
+    const pts = points(), lo = i ? pts[i - 1][0] + 0.012 : 0, hi = i < pts.length - 1 ? pts[i + 1][0] - 0.012 : 1;
+    pts[i] = [Math.max(lo, Math.min(hi, x)), Math.max(0, Math.min(1, y))];
+  }
+  function dropPoint(i) { const pts = points(); if (i > 0 && i < pts.length - 1) { pts.splice(i, 1); point = Math.max(0, i - 1); return true; } return false; }
+  const curveAt = e => { const r = curveBox.getBoundingClientRect(), w = r.width - 2 * CURVE_PAD, h = r.height - 2 * CURVE_PAD; return [(e.clientX - r.left - CURVE_PAD) / w, 1 - (e.clientY - r.top - CURVE_PAD) / h, { width: w, height: h }]; };
+  let curveTap = null;
+  curveBox.addEventListener("pointerdown", e => {
+    if (e.button || !img) return; e.preventDefault(); curveBox.focus({ preventScroll: true }); curveBox.setPointerCapture(e.pointerId);
+    const [x, y, r] = curveAt(e), reach = e.pointerType === "mouse" ? 13 : 24, far = p => Math.hypot((p[0] - x) * r.width, (p[1] - y) * r.height), near = points().reduce((b, p, i) => (far(p) < far(points()[b]) ? i : b), 0);
+    if (curveTap && e.timeStamp - curveTap.t < 340 && curveTap.i === near && far(points()[near]) < reach) { curveTap = null; remember(); if (dropPoint(near)) curveChanged(false); return; }
+    if (far(points()[near]) < reach) { point = near; pull = { fresh: false, dx: points()[near][0] - x, dy: points()[near][1] - y }; curveTap = { t: e.timeStamp, i: near }; drawCurve(); return; }
+    if (points().length >= 16) { announce("Sedici punti bastano: toglierne uno per aggiungerne un altro."); return; }
+    remember(); const i = points().findIndex(p => p[0] > x), at = i < 0 ? points().length - 1 : Math.max(1, i); points().splice(at, 0, [x, y]); point = at; placePoint(at, x, y);
+    pull = { fresh: true, dx: 0, dy: 0 }; curveTap = null; curveChanged(true);
+  });
+  curveBox.addEventListener("pointermove", e => {
+    if (!pull) return; const [x, y] = curveAt(e);
+    if (!pull.fresh) { remember(); pull.fresh = true; }
+    curveTap = null; const outside = x < -0.09 || x > 1.09 || y < -0.16 || y > 1.16;
+    if (pull.lost) { if (outside) return; const [px, py] = pull.lost; points().splice(point = pull.at, 0, [px, py]); pull.lost = null; } // rientrato: il punto torna
+    if (outside && point > 0 && point < points().length - 1) { pull.at = point; pull.lost = points()[point]; dropPoint(point); curveChanged(true); return; }
+    placePoint(point, x + pull.dx, y + pull.dy); curveChanged(true);
+  });
+  for (const type of ["pointerup", "pointercancel"]) curveBox.addEventListener(type, () => { if (pull) { const moved = pull.fresh; pull = null; if (moved) schedule(false); } });
+  curveBox.addEventListener("keydown", e => {
+    const d = (e.shiftKey ? 10 : 1) / 255, p = points()[point], go = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, d], ArrowDown: [0, -d] }[e.key];
+    if (go) { remember(); placePoint(point, p[0] + go[0], p[1] + go[1]); curveChanged(true); }
+    else if (e.key === "PageUp" || e.key === "PageDown") { point = (point + (e.key === "PageUp" ? 1 : points().length - 1)) % points().length; drawCurve(); }
+    else if (e.key === "Delete" || e.key === "Backspace") { remember(); if (dropPoint(point)) curveChanged(false); else before.pop(); }
+    else return;
+    e.preventDefault();
+  });
+  for (const [id, axis] of [["curve-in", 0], ["curve-out", 1]]) {
+    const el = $(id), put = v => { const p = [...points()[point]]; p[axis] = v / 255; remember(); placePoint(point, ...p); curveChanged(false); el.value = Math.round(points()[point][axis] * 255); };
+    el.onfocus = () => el.select(); el.onchange = () => { const v = parseFloat(el.value.replace(",", ".")); if (Number.isFinite(v)) put(v); else drawCurve(); };
+    el.onkeydown = e => { if (e.key === "Enter") el.blur(); if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); put(Math.round(points()[point][axis] * 255) + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1)); el.select(); } };
+  }
+  $("curve-drop").onclick = () => { remember(); dropPoint(point); curveChanged(false); };
+
+  /* ---------- Contagocce e avviso sulle estremità ---------- */
+  let picking = null, warning = false;
+  function setPicking(kind) {
+    picking = picking === kind ? null : kind; area.classList.toggle("picking", !!picking);
+    $("pick-neutral").setAttribute("aria-pressed", picking === "neutral"); $("pick-band").setAttribute("aria-pressed", picking === "band");
+    if (picking) announce(picking === "neutral" ? "Tocca nella foto qualcosa che dovrebbe essere grigio" : "Tocca nella foto il colore da regolare");
+  }
+  $("pick-neutral").onclick = () => setPicking("neutral"); $("pick-band").onclick = () => setPicking("band");
+  function pickAt(e) {
+    const r = $("photo").getBoundingClientRect(), u = turned ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width, v = turned ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height, kind = picking;
+    if (kind === "neutral") {
+      const c = D.sample(img, state, u, v); if (!c) { announce("Tocca un punto dentro la foto."); return; }
+      if (Math.max(...c) > 252 || Math.max(...c) < 10) { announce("Troppo chiaro o troppo scuro: scegli un grigio medio."); return; }
+      setPicking(null); mutate(() => Object.assign(state.light, Develop.neutral(c))); announce("Bilanciamento preso dalla foto");
+    } else {
+      const c = D.sample(img, state, u, v, { ...clone(state.light), mix: neutralLight.mix, grade: neutralLight.grade }), i = c ? Develop.bandOf(c) : -1;
+      if (i < 0) { announce("Qui il colore è quasi grigio: scegli un punto più saturo."); return; }
+      setPicking(null); setBand(i); announce("Famiglia scelta: " + Develop.BANDS[i][0]);
+    }
+  }
+  function setWarning(on) { warning = on; $("warn").setAttribute("aria-pressed", on); schedule(); }
+  $("warn").onclick = () => setWarning(!warning);
 
   // Pellicola: finitura applicata dopo tutti i livelli
   [["grain", "Grana", 0, 100, pct], ["grainSize", "Dimensione della grana", 0, 100, pct, 50], ["grainDeep", "Grana nelle ombre", 0, 100, pct], ["halation", "Alonatura", 0, 100, pct], ["bloom", "Diffusione", 0, 100, pct],
@@ -140,7 +304,7 @@
   [["zoom", "Ingrandimento", 100, 300, pct], ["x", "Posizione orizzontale", 0, 100, pct, 50], ["y", "Posizione verticale", 0, 100, pct, 50]]
     .forEach(([k, label, min, max, format, def]) => { cropInputs[k] = slider($("crop-sliders"), { label, min, max, format, def }, { get: () => state.crop[k], set: v => (state.crop[k] = v), update: syncCrop }); });
   // Raddrizzamento in decimi di grado, perché il cursore lavora su interi.
-  slider($("crop-sliders"), { label: "Raddrizza", min: -150, max: 150, format: degrees }, { get: () => Math.round(state.crop.angle * 10), set: v => (state.crop.angle = v / 10) });
+  slider($("crop-sliders"), { label: "Raddrizza", min: -150, max: 150, format: degrees, unit: 10 }, { get: () => Math.round(state.crop.angle * 10), set: v => (state.crop.angle = v / 10) });
   $("ratio").onchange = () => mutate(() => (state.crop.ratio = $("ratio").value));
   $("rotate").onclick = () => mutate(() => (state.crop.rotation = (state.crop.rotation + 1) % 4));
   $("flip").onclick = () => mutate(() => (state.crop.flip = !state.crop.flip));
@@ -158,13 +322,14 @@
   for (const [id, key, prop] of [["ascii-palette", "palette", "value"], ["ascii-set", "set", "value"], ["ascii-light", "light", "checked"]])
     $(id).onchange = () => mutate(() => (asciiSettings()[key] = $(id)[prop]));
 
-  const TABS = ["sheet", "light", "film", "crop", "layers"];
+  const TABS = ["sheet", "light", "colour", "film", "crop", "layers"];
   function selectTab(name) {
     tab = name;
     document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === name));
     for (const n of TABS) $("panel-" + n).hidden = n !== name;
     if (name === "sheet" || name === "layers") syncLayers(); // i due pannelli mostrano gli stessi cursori
-    if (name === "light") histogram($("photo"));
+    if (name !== "colour" && picking) setPicking(null);
+    if (name === "light") { if (img && !counts) measure($("photo")); histogram(); drawCurve(); }
   }
   document.querySelectorAll("[data-tab]").forEach(b => (b.onclick = () => selectTab(b.dataset.tab)));
 
@@ -368,6 +533,7 @@
   function moveSplit(e) { split = Math.max(0, Math.min(100, splitAt(e))); syncView(); }
   area.addEventListener("pointerdown", e => {
     if (e.button || !img) return;
+    if (picking) { e.preventDefault(); pickAt(e); return; }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { area.setPointerCapture(e.pointerId); } catch (err) { /* puntatore già rilasciato */ }
     clearTimeout(holdTimer);
     if (fingers.size === 2) { setPeek(false); drag = { kind: "pinch", zoom, ...span() }; return; }
@@ -415,45 +581,64 @@
   /* ------------------------------------------------------------------ */
   /* Anteprima                                                           */
   /* ------------------------------------------------------------------ */
-  function histogram(c) {
-    const target = $("hist"); if (!target.parentElement.open || tab !== "light" || !c.width) return;
-    const s = D.surface(220, 120), g = D.ctx(s); g.drawImage(c, 0, 0, s.width, s.height);
-    const data = g.getImageData(0, 0, s.width, s.height).data, bins = 128, counts = [0, 1, 2].map(() => new Float32Array(bins));
-    for (let i = 0; i < data.length; i += 4) for (let ch = 0; ch < 3; ch++) counts[ch][data[i + ch] >> 1]++;
-    const out = D.ctx(target), h = target.height, w = target.width, peak = Math.log1p(Math.max(...counts.map(a => Math.max(...a))));
-    out.clearRect(0, 0, w, h); out.globalCompositeOperation = "screen";
-    ["#c8473a", "#5f9c5a", "#4a7fc0"].forEach((color, ch) => {
-      out.fillStyle = color; out.beginPath(); out.moveTo(0, h);
-      counts[ch].forEach((v, i) => out.lineTo(i * w / (bins - 1), h - 1 - (h - 4) * Math.log1p(v) / peak));
-      out.lineTo(w, h); out.fill();
-    });
-    out.globalCompositeOperation = "source-over"; D.release(s);
+  /* I conteggi si prendono dalla stampa finita, prima dell'avviso a colori;
+     li usano sia l'istogramma sia lo sfondo della curva. */
+  function measure(c) {
+    const s = D.surface(240, 140), g = D.ctx(s); g.drawImage(c, 0, 0, s.width, s.height);
+    const data = g.getImageData(0, 0, s.width, s.height).data, bins = 128, n = data.length / 4; let lost = 0, blown = 0;
+    counts = [0, 1, 2].map(() => new Float32Array(bins));
+    for (let i = 0; i < data.length; i += 4) {
+      for (let ch = 0; ch < 3; ch++) counts[ch][data[i + ch] >> 1]++;
+      if (data[i] < 3 && data[i + 1] < 3 && data[i + 2] < 3) lost++; else if (data[i] > 252 && data[i + 1] > 252 && data[i + 2] > 252) blown++;
+    }
+    counts.lost = lost / n; counts.blown = blown / n; D.release(s);
   }
-  $("hist").parentElement.addEventListener("toggle", () => histogram($("photo")));
+  function paintCounts(g, w, h, channels, alpha = 1) {
+    // radice quadrata: le code sottili restano visibili senza appiattire i picchi; gli estremi non fissano la scala
+    const bins = counts[0].length, peak = Math.sqrt(Math.max(1, ...counts.flatMap(a => [...a.subarray(2, bins - 2)])));
+    g.save(); g.globalCompositeOperation = "screen"; g.globalAlpha = alpha;
+    for (const ch of channels) {
+      g.fillStyle = ["#c8473a", "#5f9c5a", "#4a7fc0"][ch]; g.beginPath(); g.moveTo(0, h);
+      counts[ch].forEach((v, i) => g.lineTo(i * w / (bins - 1), h - h * 0.96 * Math.min(1, Math.sqrt(v) / peak)));
+      g.lineTo(w, h); g.fill();
+    }
+    g.restore();
+  }
+  function histogram() {
+    if (!counts || tab !== "light") return;
+    const target = $("hist"), g = D.ctx(target), w = target.width, h = target.height; g.clearRect(0, 0, w, h); paintCounts(g, w, h, [0, 1, 2]);
+    // due tacche ai bordi: neri chiusi e luci bruciate oltre lo 0,3 % dell'immagine
+    if (counts.lost > 0.003) { g.fillStyle = "#4f86ff"; g.fillRect(0, 0, 7, h); }
+    if (counts.blown > 0.003) { g.fillStyle = "#ff4a3d"; g.fillRect(w - 7, 0, 7, h); }
+  }
 
   /* Le richieste di ridisegno si accumulano in un solo fotogramma. Con
      draft = true (cursore in movimento) l'anteprima è calcolata a risoluzione
-     ridotta; un quarto di secondo dopo l'ultimo movimento arriva quella piena. */
+     ridotta; un quarto di secondo dopo l'ultima bozza arriva quella piena.
+     L'attesa parte a bozza finita: su un dispositivo lento le due rese non si
+     alternano mai durante il trascinamento. */
   function schedule(draft = false) {
     if (!img) return;
     clearTimeout(settleTimer); draftPending = draft;
-    if (draft) settleTimer = setTimeout(() => schedule(false), 260);
     if (!raf) raf = requestAnimationFrame(paintPreview);
   }
-  let beforeKey = "";
+  let beforeKey = "", draftSide = 1100; // la bozza si adatta alla velocità del dispositivo: circa dieci fotogrammi al secondo
   function paintPreview() {
-    raf = 0;
+    raf = 0; const draft = draftPending;
     try {
       const shown = Math.max($("turn").offsetWidth, $("turn").offsetHeight) * Math.min(devicePixelRatio || 1, 2);
-      const full = Math.round(Math.min(2600, Math.max(850, shown))), max = draftPending ? Math.min(full, 1100) : full, p = $("photo");
+      const full = Math.round(Math.min(2600, Math.max(850, shown))), max = draftPending ? Math.min(full, draftSide) : full, p = $("photo"), started = performance.now();
       const c = D.render(img, state, max, view === "before");
+      if (draftPending) { const want = Math.max(520, Math.min(1100, max * Math.sqrt(95 / Math.max(20, performance.now() - started)))); if (Math.abs(want / draftSide - 1) > 0.25) draftSide = Math.round(want / 20) * 20; }
       p.width = c.width; p.height = c.height; D.ctx(p).drawImage(c, 0, 0); D.release(c);
       if (view === "split" || peek) { // l'originale si ricalcola solo se cambiano ritaglio, cornice o scala
         const key = max + "|" + JSON.stringify(state.crop) + "|" + state.film.frame, b = $("before");
         if (key !== beforeKey || b.width !== p.width) { const o = D.render(img, state, max, true); b.width = o.width; b.height = o.height; D.ctx(b).drawImage(o, 0, 0); D.release(o); beforeKey = key; }
       }
-      histogram(p);
+      if (tab === "light") { measure(p); histogram(); if (!pull) drawCurve(); } else counts = null;
+      if (warning && view !== "before") D.warn(p);
     } catch (e) { console.error(e); announce("Anteprima non disponibile per questa immagine."); }
+    if (draft) { clearTimeout(settleTimer); settleTimer = setTimeout(() => schedule(false), 260); }
   }
 
   /* ------------------------------------------------------------------ */
@@ -527,8 +712,9 @@
   function cleanRecipe(raw) {
     if (!raw || typeof raw.name !== "string" || !Array.isArray(raw.layers)) return null;
     const b = D.blank(), num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : d);
-    const light = b.light, film = b.film, ascii = b.ascii;
-    for (const k of Object.keys(light)) light[k] = num(raw.light && raw.light[k], k === "exposure" ? -200 : k === "sharp" || k === "blur" ? 0 : -100, k === "exposure" ? 200 : 100, 0);
+    const light = Develop.clean(raw.light), film = b.film;
+    // Fino alla 2.2 l'esposizione moltiplicava i valori codificati: la si converte in diaframmi.
+    if (raw.light && !raw.light.mix) light.exposure = Math.round(num(light.exposure * 2.2, -300, 300, 0));
     for (const k of FILM_KEYS) film[k] = num(raw.film && raw.film[k], 0, 100, b.film[k]);
     if (raw.film && Core.FRAMES.some(f => f[0] === raw.film.frame)) film.frame = raw.film.frame;
     film.seed = num(raw.film && raw.film.seed, 0, 4294967295, film.seed) >>> 0;
@@ -540,6 +726,7 @@
     });
     return { name: raw.name.trim().slice(0, 40) || "Ricetta", light, film, ascii: cleanAscii(raw.ascii), layers };
   }
+  if (prefs.recipes.some(r => !r || !r.light || !r.light.mix)) { prefs.recipes = prefs.recipes.map(cleanRecipe).filter(Boolean); savePrefs(); }
   function applyRecipe(recipe, source) {
     mutate(() => {
       const r = clone(recipe);
@@ -604,7 +791,7 @@
   /* Sincronizzazione generale                                           */
   /* ------------------------------------------------------------------ */
   function syncAll() {
-    historyButtons(); syncView(); controls.forEach(fn => fn()); syncCrop();
+    historyButtons(); syncView(); controls.forEach(fn => fn()); syncBenches(); syncBands(); syncZones(); drawCurve(); syncCrop();
     const a = asciiSettings(), f = state.film;
     $("ratio").value = state.crop.ratio; $("ascii-palette").value = a.palette; $("ascii-set").value = a.set; $("ascii-light").checked = a.light;
     $("ascii-options").hidden = !activeLayers().some(l => l.id === "ascii");
@@ -657,10 +844,12 @@
       return;
     }
     if (typing || e.altKey) return;
-    if (e.key === "Escape" && solo) setSolo(false);
+    if (e.key === "Escape" && picking) setPicking(null);
+    else if (e.key === "Escape" && solo) setSolo(false);
     else if (key === "o") setPeek(true);
     else if (key === "c") toggleSplit();
     else if (key === "f") setSolo(!solo);
+    else if (key === "j") setWarning(!warning);
     else if (e.key === "+" || e.key === "=") zoomTo(zoom * 1.5);
     else if (e.key === "-") zoomTo(zoom / 1.5);
     else if (e.key === "0") zoomTo(1);

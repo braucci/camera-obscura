@@ -6,7 +6,7 @@
  * (vedi test/core.test.js), senza bisogno di un browser.
  */
 const Core = (() => {
-  const VERSION = "2.2.0";
+  const VERSION = "2.3.0";
 
   const clamp = (n, lo = 0, hi = 255) => (n < lo ? lo : n > hi ? hi : n);
   const smooth = t => t * t * (3 - 2 * t);
@@ -182,7 +182,7 @@ const Core = (() => {
 
   // Stato neutro di uno sviluppo: è anche la definizione dei valori predefiniti.
   const blank = () => ({
-    light: { exposure: 0, contrast: 0, saturation: 0, temp: 0, tint: 0, high: 0, shadow: 0, sharp: 0, blur: 0 },
+    light: (typeof Develop !== "undefined" ? Develop : require("./develop.js")).blank(),
     film: { grain: 0, grainSize: 50, grainDeep: 0, halation: 0, bloom: 0, fade: 0, leak: 0, dust: 0, vignette: 0,
             frame: "none", edge: "RAUCCI 400", sign: false, signature: "Biagio Raucci", seed: 4117 },
     crop: { ratio: "original", zoom: 100, x: 50, y: 50, rotation: 0, angle: 0, flip: false },

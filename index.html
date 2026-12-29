@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#171717">
-  <meta name="description" content="Camera oscura digitale di Biagio Raucci. Emulazione di pellicole a colori, scadute e in bianco e nero, sviluppo a livelli e stampa ASCII, tutto sul dispositivo.">
+  <meta name="description" content="Camera oscura digitale di Biagio Raucci. Emulazione di pellicole a colori, scadute e in bianco e nero, curve, miscelatore dei colori, sviluppo a livelli e stampa ASCII, tutto sul dispositivo.">
   <meta name="author" content="Biagio Raucci">
   <meta property="og:title" content="Camera Obscura — Atelier di Biagio Raucci">
   <meta property="og:description" content="Camera oscura digitale nel browser: pellicole a colori, scadute e in bianco e nero, sviluppo a livelli, cornici e stampa ASCII.">
@@ -14,13 +14,14 @@
   <title>Camera Obscura — Atelier di Biagio Raucci</title>
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./style.css?v=2.2.0">
-  <script defer src="./demo.js?v=2.2.0"></script>
-  <script defer src="./core.js?v=2.2.0"></script>
-  <script defer src="./looks.js?v=2.2.0"></script>
-  <script defer src="./engine.js?v=2.2.0"></script>
-  <script defer src="./recipes.js?v=2.2.0"></script>
-  <script defer src="./app.js?v=2.2.0"></script>
+  <link rel="stylesheet" href="./style.css?v=2.3.0">
+  <script defer src="./demo.js?v=2.3.0"></script>
+  <script defer src="./core.js?v=2.3.0"></script>
+  <script defer src="./develop.js?v=2.3.0"></script>
+  <script defer src="./looks.js?v=2.3.0"></script>
+  <script defer src="./engine.js?v=2.3.0"></script>
+  <script defer src="./recipes.js?v=2.3.0"></script>
+  <script defer src="./app.js?v=2.3.0"></script>
 </head>
 <body>
 
@@ -81,6 +82,7 @@
   <div class="tabs" role="group" aria-label="Pannelli">
     <button data-tab="sheet">Provini</button>
     <button data-tab="light">Luce</button>
+    <button data-tab="colour">Colore</button>
     <button data-tab="film">Pellicola</button>
     <button data-tab="crop">Formato</button>
     <button data-tab="layers">Livelli <span class="count" id="count">0</span></button>
@@ -99,12 +101,59 @@
   </section>
 
   <section class="panel" id="panel-light" hidden>
-    <div id="manual"></div>
-    <button id="zero" class="subtle"><i data-icon="reset"></i>Azzera luce e colore</button>
-    <details class="histogram">
-      <summary><span>Istogramma</span><i data-icon="down"></i></summary>
-      <canvas id="hist" width="320" height="84" aria-label="Istogramma dei tre canali"></canvas>
+    <div class="scope">
+      <canvas id="hist" width="640" height="150" role="img" aria-label="Istogramma dei tre canali"></canvas>
+      <div class="scope-row">
+        <button id="auto" class="subtle" title="Propone una base di partenza per questa foto"><i data-icon="wand"></i>Automatico</button>
+        <button id="warn" class="subtle" aria-pressed="false" title="Segna in rosso le luci bruciate e in blu i neri chiusi (J)"><i data-icon="alert"></i>Luci e neri persi</button>
+      </div>
+    </div>
+    <div class="benches">
+    <details class="bench" data-bench="tone" open>
+      <summary><span>Tono</span><button class="icon bench-reset" type="button" aria-label="Azzera tono" title="Azzera tono"><i data-icon="reset"></i></button><i data-icon="down"></i></summary>
+      <div class="fields" id="set-tone"></div>
     </details>
+    <details class="bench" data-bench="curve" open>
+      <summary><span>Curva</span><button class="icon bench-reset" type="button" aria-label="Azzera curva" title="Azzera curva"><i data-icon="reset"></i></button><i data-icon="down"></i></summary>
+      <div class="chips" id="curve-channels" role="group" aria-label="Canale della curva"></div>
+      <canvas id="curve" tabindex="0" role="application" aria-label="Curva tonale. Frecce per spostare il punto scelto, Pagina su e Pagina giù per cambiarlo, Canc per toglierlo."></canvas>
+      <div class="curve-values"><label>Entrata<input id="curve-in" type="text" inputmode="numeric" autocomplete="off"></label><label>Uscita<input id="curve-out" type="text" inputmode="numeric" autocomplete="off"></label><button id="curve-drop" class="icon" type="button" aria-label="Togli il punto" title="Togli il punto scelto"><i data-icon="trash"></i></button></div>
+    </details>
+    <details class="bench" data-bench="presence" open>
+      <summary><span>Presenza</span><button class="icon bench-reset" type="button" aria-label="Azzera presenza" title="Azzera presenza"><i data-icon="reset"></i></button><i data-icon="down"></i></summary>
+      <div class="fields" id="set-presence"></div>
+    </details>
+    <details class="bench" data-bench="detail" open>
+      <summary><span>Dettaglio</span><button class="icon bench-reset" type="button" aria-label="Azzera dettaglio" title="Azzera dettaglio"><i data-icon="reset"></i></button><i data-icon="down"></i></summary>
+      <div class="fields" id="set-detail"></div>
+    </details>
+    </div>
+    <button id="zero" class="subtle"><i data-icon="reset"></i>Azzera tutta la luce</button>
+  </section>
+
+  <section class="panel" id="panel-colour" hidden>
+    <div class="benches">
+    <details class="bench" data-bench="balance" open>
+      <summary><span>Bilanciamento</span><button class="icon bench-reset" type="button" aria-label="Azzera bilanciamento" title="Azzera bilanciamento"><i data-icon="reset"></i></button><i data-icon="down"></i></summary>
+      <button id="pick-neutral" class="subtle picker" aria-pressed="false" title="Poi tocca nella foto qualcosa che dovrebbe essere grigio o bianco"><i data-icon="dropper"></i>Prendi il grigio dalla foto</button>
+      <div class="fields" id="set-balance"></div>
+    </details>
+    <details class="bench" data-bench="intensity" open>
+      <summary><span>Intensità</span><button class="icon bench-reset" type="button" aria-label="Azzera intensità" title="Azzera intensità"><i data-icon="reset"></i></button><i data-icon="down"></i></summary>
+      <div class="fields" id="set-intensity"></div>
+    </details>
+    <details class="bench" data-bench="mix" open>
+      <summary><span>Miscelatore</span><button class="icon bench-reset" type="button" aria-label="Azzera miscelatore" title="Azzera miscelatore"><i data-icon="reset"></i></button><i data-icon="down"></i></summary>
+      <div class="bands" id="bands" role="group" aria-label="Famiglia di colore"></div>
+      <button id="pick-band" class="subtle picker" aria-pressed="false" title="Poi tocca nella foto il colore da regolare"><i data-icon="dropper"></i>Prendi un colore dalla foto</button>
+      <div class="fields" id="set-mix"></div>
+    </details>
+    <details class="bench" data-bench="grade" open>
+      <summary><span>Viraggio</span><button class="icon bench-reset" type="button" aria-label="Azzera viraggio" title="Azzera viraggio"><i data-icon="reset"></i></button><i data-icon="down"></i></summary>
+      <div id="set-grade"></div>
+    </details>
+    </div>
+    <button id="zero-colour" class="subtle"><i data-icon="reset"></i>Azzera tutto il colore</button>
   </section>
 
   <section class="panel" id="panel-film" hidden>
@@ -197,7 +246,8 @@
     <li><em>Solo foto</em> toglie ogni comando e riempie lo schermo. Sul telefono una foto orizzontale viene girata: basta ruotare il telefono.</li>
     <li>Doppio tocco sulla foto per ingrandire quel punto; allarga due dita per lo zoom, trascina per spostarti.</li>
     <li>Tieni premuto sulla foto per rivedere l’originale; in <em>Confronto</em> trascina il divisore.</li>
-    <li>Doppio clic sul nome di un cursore lo riporta al valore di partenza.</li>
+    <li>Per i ritocchi fini trascina il <em>nome</em> del cursore: si muove quattro volte più piano. Oppure tocca il numero e scrivilo, o usa le frecce su e giù (con <kbd>Maiusc</kbd> a passi di dieci). Doppio clic sul nome per azzerare.</li>
+    <li>Nella <em>Curva</em> tocca per aggiungere un punto e trascinalo; portalo fuori dal riquadro per toglierlo.</li>
     <li>In <em>Ricette</em> salvi lo sviluppo corrente e lo ritrovi su ogni foto; il file delle ricette si porta da un dispositivo all’altro.</li>
   </ul>
   <label class="toggle">Ingrandisci la foto mentre muovo un cursore<input id="grow" type="checkbox" role="switch"></label>
@@ -207,6 +257,7 @@
     <div><dt><kbd>Ctrl/⌘</kbd> <kbd>S</kbd></dt><dd>Esporta</dd></div>
     <div><dt><kbd>O</kbd> tenuto premuto</dt><dd>Mostra l’originale</dd></div>
     <div><dt><kbd>C</kbd></dt><dd>Confronto a tendina</dd></div>
+    <div><dt><kbd>J</kbd></dt><dd>Segna luci bruciate e neri chiusi</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>Solo foto; con <kbd>Esc</kbd> tornano gli strumenti</dd></div>
     <div><dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Ingrandisci, riduci, adatta</dd></div>
   </dl>

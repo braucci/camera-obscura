@@ -13,6 +13,9 @@
  *             non ricevono il viraggio di ombre e luci
  *   mono      pesi [R, G, B] del bianco e nero (somma 1)
  *   matrix    matrice 3×3 per incrociare i canali, per righe
+ *   develop   regolazioni di develop.js applicate prima delle curve; serve
+ *             soprattutto il miscelatore, mix: { h, s, l } con otto valori
+ *             (rossi, aranci, gialli, verdi, acqua, blu, viola, magenta)
  *   shadows   viraggio delle ombre  [ΔR, ΔG, ΔB] su scala 0…255
  *   highs     viraggio delle luci   [ΔR, ΔG, ΔB]
  *   fx        resa ottica e chimica: grain, grainSize, chroma, halation,
@@ -25,7 +28,7 @@
  *   variable  true se l'effetto ha parti casuali governate da un seme
  */
 const Looks = (() => {
-  const GROUPS = ["Colore", "Scadute", "B/N", "Onirico", "Astratto", "Materia", "Luce", "ASCII"];
+  const GROUPS = ["Colore", "Scadute", "Anni ’50", "B/N", "Onirico", "Astratto", "Materia", "Luce", "ASCII"];
 
   /* Trattamenti della prima versione. «ref» è la posizione nel catalogo
      originale: fissa la disposizione di riferimento degli effetti casuali,
@@ -102,6 +105,34 @@ const Looks = (() => {
     { id: "exhausted", name: "Rivelatore esausto", group: "Scadute", strength: 85, variable: true, note: "Bagno stanco: negativo sottile, toni fangosi e disuguali",
       curve: [[0, .16], [.5, .5], [1, .84]], sat: .5, shadows: [2, 6, -4], highs: [6, 4, -6],
       fx: { grain: .5, grainSize: 1.6, chroma: .4, mottle: .8, mottleColor: "150,150,110" } },
+
+    /* ---------- Anni ’50: diapositive a colori, spesso scadute, dietro un vetro ---------- */
+    { id: "reversal52", name: "Invertibile ’52", group: "Anni ’50", strength: 95, note: "Diapositiva d’epoca: rossi pieni, gialli ocra, blu densi, neri profondi",
+      develop: { mix: { h: [2, -8, -30, -26, 22, -14, 0, 24], s: [34, 10, 4, -40, -20, 12, -10, 14], l: [-24, -8, -10, -26, -26, -34, -20, -12] } },
+      curve: [[0, 0], [.12, .06], [.35, .3], [.62, .655], [.85, .885], [1, .965]], b: [[0, 0], [.5, .488], [1, .955]], shadows: [3, 0, 1], highs: [4, 2, -4],
+      fx: { detail: .18, grain: .16, grainSize: .9, halation: .1 } },
+    { id: "reversalold", name: "Invertibile scaduta", group: "Anni ’50", strength: 95, variable: true, note: "Rullo comprato fuori data: neri bruni, dominante magenta, rossi ancora vivi",
+      develop: { mix: { h: [4, -6, -22, -40, -10, 18, 10, 14], s: [24, 0, -18, -58, -50, -34, -10, 10], l: [-14, 0, 0, -12, -8, -14, -8, 0] } },
+      curve: [[0, .07], [.12, .115], [.32, .285], [.6, .605], [.85, .82], [1, .915]], g: [[0, 0], [.45, .418], [1, .965]], b: [[0, .012], [.5, .5], [1, .87]], shadows: [10, -1, 2], highs: [8, 3, -9],
+      fx: { grain: .4, grainSize: 1.5, chroma: .7, mottle: .3, mottleColor: "196,116,112", bloom: .12, halation: .18, vignette: .18 } },
+    { id: "bottlegreen", name: "Verde bottiglia", group: "Anni ’50", strength: 95, variable: true, note: "Emulsione passata: aria verde e gialla, rossi color mattone",
+      develop: { mix: { h: [18, 6, -6, 10, -20, -46, -20, -30], s: [6, -14, -10, -24, -34, -48, -50, -20], l: [-16, -6, 0, -10, -10, -12, 0, 0] } },
+      curve: [[0, .05], [.14, .11], [.36, .3], [.62, .6], [.86, .82], [1, .92]], r: [[0, 0], [.5, .472], [1, .985]], b: [[0, .01], [.5, .43], [1, .82]], shadows: [-7, 7, 2], highs: [3, 5, -6],
+      fx: { grain: .38, grainSize: 1.4, chroma: .6, mottle: .3, mottleColor: "138,158,104", vignette: .22, bloom: .08 } },
+    { id: "umbrella", name: "Ombrello rosso", group: "Anni ’50", strength: 95, note: "La città tace in grigio caldo; rossi e gialli restano a piena voce",
+      develop: { mix: { h: [-2, -10, -16, 0, 0, 0, 0, 20], s: [42, -22, 26, -78, -70, -66, -70, 20], l: [-14, -4, 4, -14, -10, -20, -10, -6] } },
+      curve: [[0, .022], [.18, .13], [.42, .37], [.7, .7], [1, .95]], shadows: [1, 1, 3], highs: [5, 2, -7], fx: { grain: .28, grainSize: 1.3, soft: .1, halation: .08, vignette: .12 } },
+    { id: "bricksnow", name: "Neve e mattoni", group: "Anni ’50", strength: 95, note: "Grigi freddi e lattiginosi, soltanto i mattoni tengono il colore",
+      develop: { high: -18, shadow: 14, mix: { h: [10, -6, -10, 0, 0, 8, 0, 10], s: [8, -20, -26, -70, -56, -48, -66, -20], l: [-16, -6, 6, 0, 6, -4, 0, 0] } },
+      curve: [[0, .055], [.2, .19], [.48, .5], [.78, .83], [1, .97]], b: [[0, .015], [.5, .515], [1, 1]], shadows: [-4, 0, 6], highs: [-2, 0, 2], fx: { grain: .34, grainSize: 1.5, soft: .16, bloom: .16 } },
+    { id: "neonsign", name: "Insegna al neon", group: "Anni ’50", strength: 95, note: "Notte di vetrine: saturazione piena, neri blu petrolio, aloni rossi",
+      develop: { vibrance: 34, mix: { h: [0, -6, -10, 16, 8, -12, 0, 14], s: [30, 22, 22, 4, 14, 24, 6, 26], l: [-6, -2, 4, -16, -20, -28, -16, -4] } },
+      curve: [[0, 0], [.15, .07], [.4, .345], [.68, .72], [.88, .92], [1, .98]], shadows: [-8, 2, 9], highs: [9, 3, -8], fx: { grain: .3, grainSize: 1.3, chroma: .7, halation: .55, bloom: .28, vignette: .2 } },
+    { id: "condensation", name: "Vetrina appannata", group: "Anni ’50", strength: 100, variable: true, kind: "optic", scene: true, note: "Condensa sul vetro, colature d’acqua e una passata di mano sul soggetto" },
+    { id: "shopwindow", name: "Riflesso di vetrina", group: "Anni ’50", strength: 90, variable: true, kind: "optic", scene: true, note: "La strada alle spalle si specchia nelle fasce scure del vetro" },
+    { id: "peephole", name: "Spiraglio", group: "Anni ’50", strength: 100, variable: true, kind: "optic", scene: true, note: "Grandi piani scuri e sfocati: si guarda fra due assi o sotto una tenda" },
+    { id: "oldflare", name: "Flare d’epoca", group: "Anni ’50", strength: 85, variable: true, kind: "optic", scene: true, note: "Lente non trattata: velo, raggi e anello iridato dalla luce più forte" },
+    { id: "snowfall", name: "Nevicata", group: "Anni ’50", strength: 95, variable: true, kind: "optic", scene: true, note: "Fiocchi su tre piani, i più vicini larghi e fuori fuoco" },
 
     /* ---------- Bianco e nero ---------- */
     { id: "slow", name: "Lastra lenta", group: "B/N", strength: 100, note: "Bassa sensibilità: scala tonale lunga, grana impercettibile",

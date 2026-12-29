@@ -2,6 +2,21 @@
 
 Il progetto segue il versionamento semantico.
 
+## 2.3.0 — 29 dicembre 2026
+
+Uno sviluppo completo e una nuova famiglia di trattamenti.
+
+- Nuovo motore di sviluppo in virgola mobile, con un solo arrotondamento finale.
+- **Luce**: Bianchi, Neri, Curva per punti (RGB, rosso, verde, blu), Trama, Chiarezza, Rimuovi foschia, Riduzione del rumore, raggio e soglia della nitidezza. Alte luci e Ombre, prima nascoste in «Altre regolazioni», sono sempre in vista e lavorano sulle zone della foto, senza aloni.
+- **Colore**, nuovo pannello: contagocce per il grigio, Vividezza, Miscelatore di otto famiglie di colore, Viraggio a tre zone.
+- **Automatico** propone una base di partenza; **Luci e neri persi** (tasto J) segna gli estremi della scala. L’istogramma è sempre visibile.
+- Regolazione fine di ogni cursore: trascinando il nome si muove quattro volte più piano, il numero si scrive o si sposta con le frecce.
+- Nuova famiglia **Anni ’50**, undici trattamenti: sei pellicole (Invertibile ’52, Invertibile scaduta, Verde bottiglia, Ombrello rosso, Neve e mattoni, Insegna al neon) e cinque effetti (Vetrina appannata, Riflesso di vetrina, Spiraglio, Flare d’epoca, Nevicata). In tutto i trattamenti sono 76.
+- Otto nuove famiglie di ricette casuali, trentotto in tutto.
+- L’esposizione ora è in diaframmi, da −3 a +3 EV. Le ricette già salvate si convertono da sole, con una resa simile ma non identica.
+- La bozza durante il trascinamento si adatta alla velocità del dispositivo.
+- Negli effetti di scena la composizione non si sposta più quando si ritoccano i toni.
+
 ## 2.2.0 — 28 dicembre 2026
 
 - Nuova famiglia **Onirico**, dodici trattamenti: le pellicole Cielo e piuma, Crepuscolo cipria, Laguna e Ultima luce; gli effetti Inseguimento, Battito d’ali, Quinte sfocate, Canneto, Ombra in volo, Stormo, Velo rosso e Specchio d’acqua. In tutto i trattamenti sono 65.

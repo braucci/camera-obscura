@@ -1,7 +1,7 @@
 {
   "name": "Camera Obscura — Atelier di Biagio Raucci",
   "short_name": "Camera Obscura",
-  "description": "Camera oscura digitale: pellicole a colori, scadute e in bianco e nero, sviluppo a livelli, stampa ASCII.",
+  "description": "Camera oscura digitale: pellicole a colori, scadute e in bianco e nero, curve e miscelatore dei colori, sviluppo a livelli, stampa ASCII.",
   "lang": "it",
   "start_url": "./index.html",
   "scope": "./",

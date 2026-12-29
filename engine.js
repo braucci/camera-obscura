@@ -6,7 +6,7 @@
  * Anteprima ed esportazione passano dalla stessa funzione render():
  * cambia soltanto il lato lungo richiesto.
  *
- *   sorgente → ritaglio → luce e colore → livelli → finitura → cornice
+ *   sorgente → ritaglio → sviluppo (develop.js) → livelli → finitura → cornice
  */
 const Darkroom = (() => {
   const { clamp, smooth, luma, rng, hash } = Core;
@@ -93,22 +93,14 @@ const Darkroom = (() => {
   }
 
   /* ------------------------------------------------------------------ */
-  /* Tono: regolazioni manuali e trattamenti storici                     */
+  /* Tono dei trattamenti storici                                        */
   /* ------------------------------------------------------------------ */
-  function tone(c, id, m) {
-    m = m || Core.blank().light;
-    const ev = 2 ** (m.exposure / 100), contrast = 2 ** (m.contrast / 85), sat = 1 + m.saturation / 100;
-    const warm = m.temp * 0.45, tint = (m.tint || 0) * 0.3;
+  function tone(c, id) {
     pixels(c, data => {
       for (let i = 0; i < data.length; i += 4) {
         let r = data[i], g = data[i + 1], b = data[i + 2];
         const y = luma(r, g, b), t = y / 255;
-        if (id === "manual") {
-          const lift = m.shadow * 0.82 * (1 - smooth(t)) * (1 - t) * Math.min(1, t * 12) + m.high * 0.8 * smooth(t) * t;
-          r = ((y + (r - y) * sat + lift + warm + tint * 0.5) * ev - 127.5) * contrast + 127.5;
-          g = ((y + (g - y) * sat + lift + warm * 0.09 - tint) * ev - 127.5) * contrast + 127.5;
-          b = ((y + (b - y) * sat + lift - warm + tint * 0.5) * ev - 127.5) * contrast + 127.5;
-        } else if (id === "silver" || id === "street" || id === "moon") {
+        if (id === "silver" || id === "street" || id === "moon") {
           const s = id === "street" ? 1.5 : 1.28;
           r = g = b = id === "moon"
             ? 255 * Math.pow(t, 0.83) + 11 * Math.sin(Math.PI * t) - 10 * (1 - Math.min(1, t * 5))
@@ -123,17 +115,52 @@ const Darkroom = (() => {
     });
   }
 
-  // Maschera di contrasto: differenza fra l'immagine e la sua copia sfocata.
-  function detail(c, amount, moon = false) {
-    const soft = blur(c, Math.max(c.width, c.height) * 0.00115), sg = ctx(soft);
+  /* Maschera di contrasto: differenza fra l'immagine e la sua copia sfocata.
+     «radius» sceglie la grandezza dei dettagli, «floor» esclude le differenze
+     più piccole (in livelli su 255), così grana e cieli non si induriscono. */
+  function detail(c, amount, { moon = false, radius = 0.00115, floor = 0 } = {}) {
+    const soft = blur(c, Math.max(c.width, c.height) * radius), sg = ctx(soft);
     pixels(c, (d, w, y) => {
       const a = sg.getImageData(0, y, w, d.length / (4 * w)).data;
       for (let i = 0; i < d.length; i += 4) {
-        const gain = moon ? amount * Math.min(1, d[i] / 35) : amount;
-        for (let ch = 0; ch < 3; ch++) d[i + ch] += clamp((d[i + ch] - a[i + ch]) * gain, -16, 16);
+        let gain = moon ? amount * Math.min(1, d[i] / 35) : amount;
+        if (floor) gain *= smooth(clamp((Math.abs(luma(d[i] - a[i], d[i + 1] - a[i + 1], d[i + 2] - a[i + 2])) - floor * 0.5) / floor, 0, 1));
+        for (let ch = 0; ch < 3; ch++) d[i + ch] += clamp((d[i + ch] - a[i + ch]) * gain, -18, 18);
       }
     });
     release(soft);
+  }
+
+  /* Riduzione del rumore. La luminosità conserva le differenze ampie (i
+     contorni) e attenua quelle piccole; il colore, dove il disturbo si nota
+     di più, viene preso da una copia più sfocata. */
+  function denoise(c, amount) {
+    const L = Math.max(c.width, c.height), near = blur(c, L * 0.0008 * (0.7 + amount)), wide = blur(c, L * 0.0026 * (0.5 + amount)), ng = ctx(near), wg = ctx(wide), th = (3 + 20 * amount) ** 2, hue = Math.min(1, amount * 1.5);
+    pixels(c, (d, w, y) => {
+      const rows = d.length / (4 * w), a = ng.getImageData(0, y, w, rows).data, b = wg.getImageData(0, y, w, rows).data;
+      for (let i = 0; i < d.length; i += 4) {
+        const Y = luma(d[i], d[i + 1], d[i + 2]), Ya = luma(a[i], a[i + 1], a[i + 2]), Yb = luma(b[i], b[i + 1], b[i + 2]), e = Y - Ya, out = Ya + e * (e * e / (e * e + th));
+        for (let ch = 0; ch < 3; ch++) { const own = d[i + ch] - Y; d[i + ch] = out + own + (b[i + ch] - Yb - own) * hue; }
+      }
+    });
+    release(near); release(wide);
+  }
+
+  /* Sviluppo (develop.js). Le mappe locali nascono da una copia di lato
+     fisso: luci, ombre, chiarezza e foschia sono uguali in anteprima e in
+     esportazione. */
+  let mapped = { key: "", maps: null }; // le mappe dipendono solo da foto, esposizione e bilanciamento: gli altri cursori le riusano
+  function develop(c, light, source = "") {
+    const k = Develop.compile(light), key = source && source + "|" + [light.exposure, light.temp, light.tint, light.noise, k.local, k.fine, !!k.haze].join(); let m = null;
+    if (k.maps && key && mapped.key === key) m = mapped.maps;
+    else if (k.maps) { const small = reduced(c, Develop.MAP_SIDE); m = Develop.maps(ctx(small).getImageData(0, 0, small.width, small.height).data, small.width, small.height, k); release(small); if (key) mapped = { key, maps: m }; }
+    pixels(c, (d, w, y) => Develop.run(d, w, c.height, y, k, m));
+  }
+  function adjust(c, m, source) {
+    if (m.noise) denoise(c, m.noise / 100);
+    if (Develop.active(m)) develop(c, m, source);
+    if (m.sharp) detail(c, m.sharp / 42, { radius: 0.00115 * 2 ** ((m.sharpRadius - 50) / 28), floor: m.sharpMask * 0.09 });
+    if (m.blur) { const soft = blur(c, Math.max(c.width, c.height) * m.blur * 0.00016); ctx(c).clearRect(0, 0, c.width, c.height); mix(c, soft); release(soft); }
   }
 
   function spot(g, x, y, r, color, alpha, inner = 0) {
@@ -407,6 +434,22 @@ const Darkroom = (() => {
     for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) { const v = Math.pow(z[r * n + q] / peak, 9); sum += v; sx += v * (q + 0.5); sy += v * (r + 0.5); }
     return sum ? [Math.min(0.8, Math.max(0.2, sx / sum / n)), Math.min(0.8, Math.max(0.2, sy / sum / n))] : [0.5, 0.5];
   }
+  /* Sorgente di luce più intensa della scena. La copia di lato fisso viene
+     mediata a mano su una griglia 32 × 32: così il punto scelto è lo stesso
+     in anteprima e nel file a piena risoluzione. */
+  function brightPoint(c) {
+    const n = 32, q = 8, m = n * q, half = reduced(c, 640), small = surface(m, m), g = ctx(small); g.imageSmoothingQuality = "high"; g.drawImage(half, 0, 0, m, m); release(half);
+    const d = g.getImageData(0, 0, m, m).data, cell = new Float32Array(n * n), y = new Float32Array(n * n); release(small);
+    for (let i = 0; i < m * m; i++) { const j = 4 * i; cell[((i / m | 0) / q | 0) * n + ((i % m) / q | 0)] += (luma(d[j], d[j + 1], d[j + 2]) + 0.25 * Math.max(0, d[j] - d[j + 2])) / (q * q); }
+    let peak = 1, sum = 0, sx = 0, sy = 0;
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) { // un po' di contesto: conta la sorgente estesa, non il singolo riflesso
+      let t = 0, w = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (cell[(r + a) * n + k + b] !== undefined && k + b >= 0 && k + b < n) { const f = a || b ? 0.5 : 2; t += f * cell[(r + a) * n + k + b]; w += f; }
+      y[r * n + k] = t / w; peak = Math.max(peak, t / w);
+    }
+    for (let i = 0; i < n * n; i++) { const v = Math.pow(y[i] / peak, 40); sum += v; sx += v * (i % n + 0.5); sy += v * (Math.floor(i / n) + 0.5); }
+    return [clamp(sx / sum / n, 0.06, 0.94), clamp(sy / sum / n, 0.06, 0.94)];
+  }
+  const brightness = c => { const s = surface(8, 8), g = ctx(s); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data; release(s); let t = 0; for (let i = 0; i < 256; i += 4) t += luma(d[i], d[i + 1], d[i + 2]) / 16320; return t; };
   // Cancella con una sfumatura ellittica: serve a lasciare libero il soggetto.
   function clearSpot(c, x, y, rx, ry, inner, alpha = 1) {
     const g = ctx(c); g.save(); g.globalCompositeOperation = "destination-out"; g.translate(x, y); g.scale(rx, ry);
@@ -459,8 +502,19 @@ const Darkroom = (() => {
   // Il mosso ampio cancella comunque i dettagli minuti: sui file grandi si calcola su una copia ridotta.
   function reduced(c, max) { const k = Math.min(1, max / Math.max(c.width, c.height)), s = surface(c.width * k, c.height * k), g = ctx(s); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, s.width, s.height); return s; }
 
+  /* Soggetto e luce più forte si cercano sulla foto ritagliata ma non ancora
+     sviluppata: ritoccando i toni o cambiando pellicola la composizione degli
+     effetti non si sposta. Nei provini, senza ancora, si usa l'immagine stessa. */
+  let anchor = null, anchored = { key: "", points: null };
+  function anchorsFor(img, crop) {
+    if (!serials.has(img)) serials.set(img, nextSerial++);
+    const key = serials.get(img) + "|" + JSON.stringify(crop);
+    if (anchored.key !== key) { const p = Core.layout(...sourceSize(img), crop, "none", 640), c = base(img, crop, p.iw, p.ih); anchored = { key, points: { focus: focusPoint(c), bright: brightPoint(c) } }; release(c); }
+    return anchored.points;
+  }
+
   function dream(c, def, l) {
-    const id = def.id, g = ctx(c), w = c.width, h = c.height, L = Math.max(w, h), u = Math.min(w, h), pick = picker(def, l), [fx, fy] = focusPoint(c), X = fx * w, Y = fy * h;
+    const id = def.id, g = ctx(c), w = c.width, h = c.height, L = Math.max(w, h), u = Math.min(w, h), pick = picker(def, l), [fx, fy] = anchor ? anchor.focus : focusPoint(c), X = fx * w, Y = fy * h;
     if (id === "chase") {
       const angle = (pick() - 0.5) * 0.62, len = L * (0.05 + 0.05 * pick()), calm = reduced(c, 3200), z = calm.width / w, moved = smear(calm, Math.cos(angle) * len * z, Math.sin(angle) * len * z); release(calm);
       const shake = smear(c, Math.cos(angle) * len * 0.09, Math.sin(angle) * len * 0.09); // neanche il soggetto è del tutto fermo
@@ -532,6 +586,95 @@ const Darkroom = (() => {
       g.drawImage(one, 0, line); g.drawImage(two, 0, line); release(one); release(two); release(src);
       g.save(); g.globalCompositeOperation = "multiply"; a = g.createLinearGradient(0, line, 0, h); a.addColorStop(0, "rgb(168,188,194)"); a.addColorStop(1, "rgb(62,90,102)"); g.fillStyle = a; g.fillRect(0, line, w, deep);
       g.globalCompositeOperation = "source-over"; const band = h * 0.012; a = g.createLinearGradient(0, line - band, 0, line + band); a.addColorStop(0, "rgba(26,42,48,0)"); a.addColorStop(0.5, "rgba(26,42,48,.26)"); a.addColorStop(1, "rgba(26,42,48,0)"); g.fillStyle = a; g.fillRect(0, line - band, w, band * 2); g.restore();
+    } else if (id === "condensation") {
+      /* Condensa: una copia sfocata e schiarita copre la scena; la maschera
+         toglie vapore dove una mano ha pulito il vetro e dove l'acqua è colata. */
+      const at = sheetFor(c, 1100), { s, t, W, H, m } = at, U = Math.min(W, H), D = Math.max(W, H);
+      t.fillStyle = "rgba(0,0,0,.95)"; t.fillRect(-m, -m, W + 2 * m, H + 2 * m); t.globalCompositeOperation = "destination-out"; t.lineCap = t.lineJoin = "round";
+      for (let n = 0; n < 900; n++) spot(t, pick() * W, pick() * H, D * (0.0012 + 0.0045 * pick() ** 3), "0,0,0", 0.2 + 0.4 * pick(), 0.5); // goccioline
+      const cx = fx * W, cy = fy * H, a = -0.55 + pick() * 0.8, reach = U * (0.26 + 0.1 * pick()), passes = 3 + Math.floor(pick() * 1.99), px = -Math.sin(a), py = Math.cos(a);
+      for (let n = 0; n < passes; n++) { // passate della mano: quattro dita, ognuna lascia la sua striscia
+        const off = (n - (passes - 1) / 2) * U * 0.15, len = reach * (0.8 + 0.45 * pick()), slip = (pick() - 0.5) * U * 0.16, arc = U * (0.03 + 0.07 * pick());
+        for (let f = 0; f < 6; f++) {
+          const o = off + (f - 2.5) * U * 0.031, e = len * (0.86 + 0.24 * pick()), x = cx + px * o + Math.cos(a) * slip, y = cy + py * o + Math.sin(a) * slip;
+          t.strokeStyle = "rgba(0,0,0," + (0.5 + 0.4 * pick()) + ")"; t.lineWidth = U * (0.03 + 0.016 * pick());
+          t.beginPath(); t.moveTo(x - Math.cos(a) * e, y - Math.sin(a) * e); t.quadraticCurveTo(x - px * arc * 2, y - py * arc * 2, x + Math.cos(a) * e * 0.94, y + Math.sin(a) * e * 0.94); t.stroke();
+        }
+        t.strokeStyle = "rgba(0,0,0,.45)"; t.lineWidth = U * 0.15; t.beginPath(); // il palmo, più lieve, unisce le dita
+        const x = cx + px * off + Math.cos(a) * slip, y = cy + py * off + Math.sin(a) * slip; t.moveTo(x - Math.cos(a) * len * 0.7, y - Math.sin(a) * len * 0.7); t.quadraticCurveTo(x - px * arc * 2, y - py * arc * 2, x + Math.cos(a) * len * 0.66, y + Math.sin(a) * len * 0.66); t.stroke();
+      }
+      const ends = [];
+      for (let n = 0, runs = 7 + Math.floor(pick() * 6); n < runs; n++) { // colature: rallentano, deviano, finiscono in una goccia
+        let x = W * pick(), y = H * (pick() * 0.75 - 0.05); const low = Math.min(H * 1.05, y + H * (0.16 + 0.6 * pick())), wide = D * (0.0018 + 0.0026 * pick());
+        t.strokeStyle = "rgba(0,0,0," + (0.55 + 0.4 * pick()) + ")"; t.lineWidth = wide; t.beginPath(); t.moveTo(x, y);
+        while (y < low) { y += H * (0.02 + 0.045 * pick()); x += (pick() - 0.5) * D * 0.007; t.lineTo(x, y); } t.stroke(); ends.push([x / W, y / H, wide * 1.5 / D]);
+      }
+      t.globalCompositeOperation = "source-over";
+      const mask = blur(s, D * 0.0021), fog = blur(c, L * 0.011), f = ctx(fog); release(s);
+      f.globalCompositeOperation = "source-over"; const veil = f.createLinearGradient(0, 0, w * 0.2, h), lit = brightness(c); // il vapore è chiaro quanto la luce che lo attraversa
+      [[0, "214,212,202", 0.42], [0.55, "196,198,194", 0.26], [1, "206,204,196", 0.38]].forEach(([p, v, o]) => veil.addColorStop(p, "rgba(" + v + "," + (o * clamp(0.22 + lit * 1.5, 0.3, 1)).toFixed(3) + ")")); f.fillStyle = veil; f.fillRect(0, 0, w, h);
+      f.globalCompositeOperation = "destination-in"; f.imageSmoothingQuality = "high"; f.drawImage(mask, m, m, W, H, 0, 0, w, h); mix(c, fog, 0.96); release(mask); release(fog);
+      g.save(); for (const [x, y, r] of ends) if (y < 1) { const R = r * L, X1 = x * w, Y1 = y * h; spot(g, X1, Y1, R * 1.5, "18,20,22", 0.5, 0.4); spot(g, X1 - R * 0.3, Y1 - R * 0.4, R * 0.7, "250,248,240", 0.75, 0.2); } g.restore();
+    } else if (id === "shopwindow") {
+      /* Riflesso: la strada alle spalle, specchiata e fuori fuoco, si vede solo
+         dove il vetro è in ombra, in larghe fasce verticali. */
+      const back = reduced(c, 2200), soft = blur(back, Math.max(back.width, back.height) * 0.0035), r = surface(back.width, back.height), t = ctx(r), W = r.width, H = r.height, zoomed = 1.15 + 0.35 * pick(); release(back);
+      t.imageSmoothingQuality = "high"; t.save(); t.translate(W / 2 + (pick() - 0.5) * W * 0.3, H / 2 + (pick() - 0.5) * H * 0.12); t.scale(-zoomed, zoomed); t.drawImage(soft, -W / 2, -H / 2);
+      for (const side of [-1, 1]) { t.save(); t.scale(-1, 1); t.drawImage(soft, side * W - W / 2, -H / 2); t.restore(); } t.restore(); release(soft);
+      const pane = surface(W, H), q = ctx(pane), count = 2 + Math.floor(pick() * 1.99); // fasce del vetro
+      for (let n = 0; n < count; n++) {
+        const x = W * ((n + 0.15 + 0.7 * pick()) / count), half = W * (0.1 + 0.13 * pick()), lean = (pick() - 0.5) * 0.12, o = 0.72 + 0.28 * pick();
+        q.save(); q.translate(x, H / 2); q.rotate(lean); const a = q.createLinearGradient(-half * 1.5, 0, half * 1.5, 0); a.addColorStop(0, "rgba(0,0,0,0)"); a.addColorStop(0.24, "rgba(0,0,0," + o + ")"); a.addColorStop(0.8, "rgba(0,0,0," + o * 0.8 + ")"); a.addColorStop(1, "rgba(0,0,0,0)");
+        q.fillStyle = a; q.fillRect(-half * 1.5, -H, half * 3, 2 * H); q.restore();
+      }
+      clearSpot(pane, X / w * W, Y / h * H, Math.min(W, H) * 0.26, Math.min(W, H) * 0.32, 0.1, 0.6);
+      t.globalCompositeOperation = "destination-in"; t.drawImage(pane, 0, 0); q.globalCompositeOperation = "source-in"; q.fillStyle = "rgb(20,22,26)"; q.fillRect(0, 0, W, H);
+      mix(c, pane, 0.56); mix(c, r, 0.84, "screen"); mix(c, r, 0.14); release(pane); release(r);
+      const x = w * (fx > 0.5 ? 0.06 + 0.22 * pick() : 0.72 + 0.22 * pick()), half = w * (0.012 + 0.014 * pick()), a = g.createLinearGradient(x - half * 3, 0, x + half * 3, 0), dark = darkTone(c).join(","); // montante della vetrina
+      for (let n = 0; n <= 16; n++) a.addColorStop(n / 16, "rgba(" + dark + "," + (0.86 * Math.exp(-(((n / 8 - 1) * 1.7) ** 4))).toFixed(3) + ")");
+      g.fillStyle = a; g.fillRect(x - half * 3, 0, half * 6, h);
+    } else if (id === "peephole") {
+      /* Spiraglio: larghi piani scuri vicinissimi all'obiettivo lasciano una
+         sola apertura attorno al soggetto — fra due assi, o sotto una tenda. */
+      const at = sheetFor(c, 520), { s, t, W, H, m } = at, tone = darkTone(c), awning = pick() > 0.58, colors = [tone, tone.map(v => Math.round(v * 0.55)), [70, 18, 14], [58, 40, 24], [22, 34, 38]];
+      const plane = (points, color, alpha) => { const lit = t.createLinearGradient(fx * W - W * 0.75, 0, fx * W + W * 0.75, H * 0.3), near = "rgba(" + color.map(v => Math.min(255, Math.round(v * 1.5 + 7))).join(",") + "," + alpha + ")", far = "rgba(" + color.map(v => Math.round(v * 0.72)).join(",") + "," + alpha + ")";
+        lit.addColorStop(0, far); lit.addColorStop(0.5, near); lit.addColorStop(1, far); t.fillStyle = lit; t.beginPath(); points.forEach(([x, y], i) => (i ? t.lineTo(x, y) : t.moveTo(x, y))); t.closePath(); t.fill(); };
+      const accent = colors[Math.floor(pick() * 4.99)], slope = () => (pick() - 0.5) * 0.09;
+      if (awning) {
+        const y = clamp(fy - 0.17 - 0.07 * pick(), 0.16, 0.6) * H, sag = H * (0.02 + 0.05 * pick()), tilt = slope() * W;
+        plane([[-m, -m], [W + m, -m], [W + m, y + tilt], [W * 0.66, y + tilt * 0.4 + sag * pick()], [W * 0.33, y - tilt * 0.4 + sag * pick()], [-m, y - tilt]], colors[1], 0.985);
+        plane([[-m, y - tilt - H * 0.03], [W + m, y + tilt - H * 0.03], [W + m, y + tilt + H * 0.012], [-m, y - tilt + H * 0.012]], accent, 0.9);
+        if (pick() > 0.45) { const left = fx > 0.5, x = left ? W * 0.12 * pick() : W * (0.88 + 0.12 * pick()); plane(left ? [[-m, -m], [x, -m], [x + slope() * H, H + m], [-m, H + m]] : [[x, -m], [W + m, -m], [W + m, H + m], [x + slope() * H, H + m]], tone, 0.95); }
+      } else {
+        const open = 0.14 + 0.09 * pick(), shift = (pick() - 0.5) * 0.08, l0 = (fx + shift - open) * W, r0 = (fx + shift + open) * W, a = slope() * H, b = slope() * H;
+        plane([[-m, -m], [l0 + a, -m], [l0 - a, H + m], [-m, H + m]], colors[1], 0.985); plane([[r0 + b, -m], [W + m, -m], [W + m, H + m], [r0 - b, H + m]], accent, 0.97);
+        plane([[l0 + a - W * 0.03, -m], [l0 + a, -m], [l0 - a, H + m], [l0 - a - W * 0.03, H + m]], [...tone].map(v => Math.min(255, v + 26)), 0.6); // spigolo in luce
+      }
+      lay(c, s, at, 0.012 + 0.006 * pick());
+    } else if (id === "oldflare") {
+      /* Obiettivo non trattato: la luce più forte rimbalza fra le lenti, apre
+         un alone, un anello iridato, qualche raggio, e vela i neri. */
+      const [bx, by] = anchor ? anchor.bright : brightPoint(c), sx = bx * w, sy = by * h, at = sheetFor(c, 900), { s, t, W, H } = at, D = Math.max(W, H), U = Math.min(W, H), x = bx * W, y = by * H; t.globalCompositeOperation = "lighter";
+      g.save(); g.globalCompositeOperation = "source-over"; spot(g, sx, sy, L * (0.85 + 0.2 * pick()), "226,168,122", 0.24, 0.3); g.restore(); // velo: abbassa il contrasto attorno alla sorgente
+      spot(t, x, y, D * (0.42 + 0.14 * pick()), "255,150,84", 0.5); spot(t, x, y, D * (0.13 + 0.05 * pick()), "255,214,158", 0.75, 0.25);
+      for (let n = 0, rays = 7 + Math.floor(pick() * 5), turn = pick() * 6.28; n < rays; n++) {
+        const a = turn + (n + (pick() - 0.5) * 0.7) * 6.283 / rays, len = D * (0.14 + 0.34 * pick()), half = 0.012 + 0.03 * pick(), q = t.createRadialGradient(x, y, 0, x, y, len);
+        q.addColorStop(0, "rgba(255,206,150,.2)"); q.addColorStop(1, "rgba(255,170,110,0)"); t.fillStyle = q; t.beginPath(); t.moveTo(x, y); t.lineTo(x + Math.cos(a - half) * len, y + Math.sin(a - half) * len); t.lineTo(x + Math.cos(a + half) * len, y + Math.sin(a + half) * len); t.closePath(); t.fill();
+      }
+      const R = U * (0.26 + 0.16 * pick()), ring = t.createRadialGradient(x, y, R * 0.8, x, y, R * 1.14); // anello: azzurro dentro, rosso fuori
+      [[0, "90,120,255,0"], [0.3, "96,150,235,.08"], [0.5, "150,214,150,.09"], [0.68, "255,190,90,.14"], [0.84, "255,84,50,.16"], [1, "255,50,30,0"]].forEach(([p, v]) => ring.addColorStop(p, "rgba(" + v + ")")); t.fillStyle = ring; t.fillRect(x - R * 1.2, y - R * 1.2, R * 2.4, R * 2.4);
+      for (let n = 0; n < 5; n++) { const k = 0.55 + 1.35 * (n + pick()) / 5, r = U * (0.018 + 0.075 * pick()), tint = ["190,120,235", "120,205,170", "255,150,80", "255,96,84", "150,180,255"][Math.floor(pick() * 4.99)]; spot(t, x + (W / 2 - x) * k, y + (H / 2 - y) * k, r, tint, 0.13 + 0.17 * pick(), 0.82); }
+      lay(c, s, at, 0.0055, 1, "screen");
+    } else if (id === "snowfall") {
+      // Tre profondità di neve; i fiocchi vicini sono dischi larghi e sfocati.
+      const heading = 1.15 + 0.85 * pick(), cold = g.createLinearGradient(0, 0, 0, h);
+      g.save(); g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(206,212,220)"; g.fillRect(0, 0, w, h); g.restore(); // sotto la neve il cielo pesa: altrimenti i fiocchi non si staccano cold.addColorStop(0, "rgba(190,198,208,.26)"); cold.addColorStop(1, "rgba(196,204,214,.1)"); g.fillStyle = cold; g.fillRect(0, 0, w, h);
+      for (const [count, small, big, soft, travel, alpha, max] of [[900, 0.0009, 0.0022, 0, 0.003, 0.95, 1150], [300, 0.0024, 0.0058, 0, 0.007, 0.95, 760], [44, 0.008, 0.021, 0.0026, 0.012, 0.8, 640]]) {
+        const at = sheetFor(c, max), { s, t, W, H, m } = at, D = Math.max(W, H);
+        for (let n = 0; n < count; n++) { const r = D * (small + (big - small) * pick() ** 2); t.save(); t.translate(pick() * (W + m) - m / 2, pick() * (H + m) - m / 2); t.rotate(pick() * 3); t.scale(1, 0.7 + 0.3 * pick()); spot(t, 0, 0, r * 1.25, "242,244,247", 0.5 + 0.5 * pick(), 0.6); t.restore(); }
+        const moved = smear(s, Math.cos(heading) * D * travel, Math.sin(heading) * D * travel, true); release(s);
+        if (big > 0.02) clearSpot(moved, m + fx * W, m + fy * H, Math.min(W, H) * 0.2, Math.min(W, H) * 0.25, 0.2, 0.8); lay(c, moved, at, soft, alpha);
+      }
     }
   }
 
@@ -601,6 +744,7 @@ const Darkroom = (() => {
   /* ------------------------------------------------------------------ */
   const compiled = new Map();
   function film(c, def, l) {
+    if (def.develop) develop(c, def.develop.curve ? def.develop : (def.develop = Develop.clean(def.develop))); // miscelatore per famiglie di colore
     if (Core.hasColour(def)) {
       if (!compiled.has(def.id)) compiled.set(def.id, Core.compile(def));
       const k = compiled.get(def.id); pixels(c, d => Core.applyLook(d, k));
@@ -633,7 +777,7 @@ const Darkroom = (() => {
     else if (def.kind === "optic") atmosphere(dst, def, l);
     else {
       tone(dst, id);
-      if (id === "moon") detail(dst, 0.8, true);
+      if (id === "moon") detail(dst, 0.8, { moon: true });
       if (id === "street") grain(dst, 0.62, 1.5, 0, grainSeed(l));
       if (id === "paper") { grain(dst, 0.3, 1.2, 0.25, grainSeed(l)); vignette(dst, 0.26); }
     }
@@ -768,6 +912,19 @@ const Darkroom = (() => {
     return copy(cache.canvas);
   }
 
+  /* Lo sviluppo è la parte più costosa: in anteprima si conserva, così
+     cursori di livelli e pellicola ripartono da un'immagine già pronta. */
+  let ready = { key: "", canvas: null };
+  function developed(img, state, w, h) {
+    const m = state.light;
+    if (!Develop.active(m) && !m.sharp && !m.noise && !m.blur) return croppedSource(img, state.crop, w, h);
+    if (w * h > 6e6) { const c = croppedSource(img, state.crop, w, h); adjust(c, m); return c; }
+    if (!serials.has(img)) serials.set(img, nextSerial++);
+    const source = serials.get(img) + "|" + w + "x" + h + "|" + JSON.stringify(state.crop), key = source + JSON.stringify(m);
+    if (ready.key !== key) { const c = croppedSource(img, state.crop, w, h); adjust(c, m, source); if (ready.canvas) release(ready.canvas); ready = { key, canvas: c }; }
+    return copy(ready.canvas);
+  }
+
   function finish(c, state) {
     const f = state.film, pick = rng(f.seed), mono = state.layers.some(l => l.enabled !== false && l.strength >= 60 && Looks.isMono(l.id));
     if (f.fade) fade(c, f.fade / 100);
@@ -784,13 +941,11 @@ const Darkroom = (() => {
   }
 
   function render(img, state, max = 0, original = false) {
-    const lay = layoutOf(img, state, max), c = croppedSource(img, state.crop, lay.iw, lay.ih);
-    if (original) return mount(c, state.film, lay, true);
-    const m = state.light;
-    if (["exposure", "contrast", "saturation", "temp", "tint", "shadow", "high"].some(k => m[k])) tone(c, "manual", m);
-    if (m.sharp) detail(c, m.sharp / 48);
-    if (m.blur) { const soft = blur(c, Math.max(c.width, c.height) * m.blur * 0.00016); ctx(c).clearRect(0, 0, c.width, c.height); mix(c, soft); release(soft); }
-    for (const l of state.layers) if (l.enabled !== false) apply(c, l, l.ascii || state.ascii);
+    const lay = layoutOf(img, state, max);
+    if (original) return mount(croppedSource(img, state.crop, lay.iw, lay.ih), state.film, lay, true);
+    const c = developed(img, state, lay.iw, lay.ih);
+    if (state.layers.some(l => l.enabled !== false && byId[l.id] && byId[l.id].scene)) anchor = anchorsFor(img, state.crop);
+    try { for (const l of state.layers) if (l.enabled !== false) apply(c, l, l.ascii || state.ascii); } finally { anchor = null; }
     finish(c, state);
     return mount(c, state.film, lay);
   }
@@ -800,5 +955,25 @@ const Darkroom = (() => {
   // Dimensioni della sola area ritagliata della sorgente.
   const cropSize = (img, crop) => { const d = Core.geometry(...sourceSize(img), crop); return [Math.round(d.w), Math.round(d.h)]; };
 
-  return { catalog, byId, blank: Core.blank, surface, ctx, release, dimensions, cropSize, focusPoint, apply, render };
+  /* Colore medio attorno a un punto della stampa (frazioni u, v), prima di
+     livelli e finitura. Con «light» il campione è già sviluppato. */
+  function sample(img, state, u, v, light = null) {
+    const p = layoutOf(img, state, 900), x = Math.round(u * p.W - p.x), y = Math.round(v * p.H - p.y);
+    if (x < 0 || y < 0 || x >= p.iw || y >= p.ih) return null; // sulla cornice
+    const c = base(img, state.crop, p.iw, p.ih); if (light && Develop.active(light)) develop(c, light);
+    const d = ctx(c).getImageData(Math.max(0, x - 3), Math.max(0, y - 3), 7, 7).data, sum = [0, 0, 0, 0]; release(c);
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { for (let k = 0; k < 3; k++) sum[k] += d[i + k]; sum[3]++; }
+    return sum[3] ? sum.slice(0, 3).map(t => t / sum[3]) : null;
+  }
+  function auto(img, state) {
+    const p = Core.layout(...sourceSize(img), state.crop, "none", 260), c = base(img, state.crop, p.iw, p.ih), out = Develop.auto(ctx(c).getImageData(0, 0, c.width, c.height).data); release(c); return out;
+  }
+  // Segna in rosso le luci bruciate e in blu le ombre chiuse: solo sullo schermo, mai nel file.
+  function warn(c) {
+    pixels(c, d => { for (let i = 0; i < d.length; i += 4) {
+      if (d[i] >= 254 && d[i + 1] >= 254 && d[i + 2] >= 254) { d[i] = 236; d[i + 1] = 44; d[i + 2] = 38; } else if (d[i] <= 1 && d[i + 1] <= 1 && d[i + 2] <= 1) { d[i] = 40; d[i + 1] = 96; d[i + 2] = 236; }
+    } });
+  }
+
+  return { catalog, byId, sample, auto, warn, blank: Core.blank, surface, ctx, release, dimensions, cropSize, focusPoint, brightPoint, apply, render };
 })();
