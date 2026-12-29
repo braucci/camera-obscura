@@ -1,6 +1,6 @@
 # Camera Obscura — documentazione tecnica
 
-Versione 2.3.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
+Versione 2.4.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
 
 ## 1. Struttura
 
@@ -8,29 +8,35 @@ Versione 2.3.0. Questo documento descrive l’architettura, i modelli numerici d
 | --- | --- | --- |
 | `core.js` | Nucleo matematico: curve tonali, compilazione e applicazione delle pellicole, geometria di ritaglio e cornici, generatore casuale | no |
 | `develop.js` | Sviluppo: esposizione, luci e ombre, curva, colore, mappe locali, regolazione automatica | no |
+| `zones.js` | Zone e maschere: forme, pennello, colori simili, maniglie | no |
+| `pages.js` | Impaginazione: disposizioni, formati, file PDF | no |
 | `looks.js` | Catalogo dei trattamenti, soli dati | no |
 | `recipes.js` | Famiglie delle ricette casuali | solo `crypto` per i semi |
 | `engine.js` | Motore su canvas 2D: sfocature, grana, aloni, effetti ottici, cornici, resa completa | sì |
 | `app.js` | Interfaccia: stato, cronologia, pannelli, anteprima, esportazione, ricette personali | sì |
+| `retouch.js` | Pannello Zone, maschere dei livelli, gesti sulla foto, soggetto | sì |
+| `desk.js` | Tavolo d’impaginazione | sì |
 | `demo.js` | Foto dimostrativa incorporata (funziona anche aprendo il file da disco) | — |
 | `style.css`, `index.html` | Aspetto e struttura della pagina | — |
-| `test/core.test.js`, `test/develop.test.js` | Prove automatiche del nucleo e dello sviluppo | no |
+| `test/*.test.js` | Prove automatiche di nucleo, sviluppo, zone e impaginazione | no |
 
-La separazione fra `core.js`, `develop.js` ed `engine.js` segue la stessa disciplina degli altri progetti: la matematica si collauda senza schermo.
+La separazione fra i moduli puri e quelli che usano il DOM segue la stessa disciplina degli altri progetti: la matematica si collauda senza schermo.
 
 ```
 node test/core.test.js
 node test/develop.test.js
+node test/zones.test.js
+node test/pages.test.js
 ```
 
-Le quindici prove del nucleo verificano, fra l’altro, che una curva per punti crescenti resti crescente, che una pellicola neutra non alteri i pixel, che ogni voce del catalogo si compili, che le ricette citino solo trattamenti esistenti e che nessuna cornice superi il lato lungo richiesto. Le quattordici dello sviluppo controllano che lo stato neutro restituisca la foto di partenza, che nessun comando inverta la scala dei grigi, che i comandi di colore non tingano i grigi, che +1 EV raddoppi la luce lineare e che una ricetta guasta torni neutra.
+Le quindici prove del nucleo verificano, fra l’altro, che una curva per punti crescenti resti crescente, che una pellicola neutra non alteri i pixel, che ogni voce del catalogo si compili, che le ricette citino solo trattamenti esistenti e che nessuna cornice superi il lato lungo richiesto. Le quattordici dello sviluppo controllano che lo stato neutro restituisca la foto di partenza, che nessun comando inverta la scala dei grigi, che i comandi di colore non tingano i grigi, che +1 EV raddoppi la luce lineare e che una ricetta guasta torni neutra. Le dieci delle zone controllano che la trasformazione foto → ritaglio si inverta, che il pennello raggiunga la copertura dichiarata e che le maniglie seguano il dito; le dieci dell’impaginazione, che su 2160 combinazioni nessuna foto esca dalla pagina, si sovrapponga o si deformi.
 
 I file sono script classici e non moduli ES: i moduli non si caricano da `file://`, e l’app deve aprirsi anche con un doppio clic.
 
 ## 2. La catena di sviluppo
 
 ```
-sorgente → ritaglio → sviluppo «Luce» e «Colore» → livelli (dal basso all’alto) → finitura «Pellicola» → cornice e firma
+sorgente → ritaglio → sviluppo «Luce» e «Colore» → zone → livelli (dal basso all’alto) → finitura «Pellicola» → cornice e firma
 ```
 
 Anteprima ed esportazione chiamano la stessa funzione `Darkroom.render(img, stato, latoLungo)`. Cambia soltanto il lato lungo: 0 significa pixel nativi dell’area ritagliata. Tutte le grandezze geometriche degli effetti (raggi di sfocatura, dimensione della grana, margini delle cornici) sono espresse come frazione del lato dell’immagine, perciò il file esportato corrisponde all’anteprima.
@@ -69,7 +75,37 @@ Tempi in Chrome, anteprima a 1100 px: comandi di tono 26 ms, luci e ombre 73 ms,
 
 **Limiti.** La sorgente è un’immagine a 8 bit già sviluppata dalla fotocamera, non un RAW: ciò che nel file è bianco puro non contiene più dettaglio e nessun comando può recuperarlo. La linearizzazione usa la curva sRGB nominale, mentre le fotocamere applicano una resa propria: gli EV sono quindi esatti rispetto al file, approssimati rispetto alla scena.
 
-## 4. Modello di una pellicola
+## 4. Zone, maschere e soggetto
+
+**Aggancio alla foto.** `Core.matrix` riunisce ritaglio, rotazione, raddrizzamento e specchio in una matrice affine che porta i pixel della foto in quelli del ritaglio. La stessa matrice disegna la foto e le maschere; la sua inversa traduce la posizione del dito in un punto della foto. Le forme sono memorizzate in frazioni della foto originale, quindi un nuovo ritaglio non le sposta rispetto al soggetto.
+
+**Applicazione.** Per ogni zona il motore copia l’immagine già sviluppata, applica le regolazioni locali con lo stesso `develop.js`, ritaglia il risultato sulla maschera e lo sovrappone: C′ = (1 − m) C + m f(C), con m opacità della maschera. Le zone si applicano nell’ordine della lista; dove due si sovrappongono, la seconda lavora sul risultato della prima.
+
+**Pennello.** Il bordo morbido nasce ripetendo lo stesso tracciato con larghezze decrescenti. Se t(i) è la copertura voluta al passo i, la composizione 1 − (1 − a)(1 − b) richiede l’opacità a(i) = [t(i) − t(i − 1)]/[1 − t(i − 1)]. Esempio con tre passi e t = 0,26; 0,74; 1: le opacità sono 0,26, 0,65 e 1. Un solo tracciato non si somma a sé stesso dove si incrocia; due pennellate distinte sì, come con un pennello vero.
+
+**Solo colori simili.** I colori si confrontano in uno spazio opponente, con luminanza pesata 0,55 e crominanza 1,35. I riferimenti sono i colori prevalenti sotto le pennellate, lungo il lato pieno della sfumatura o al centro dell’ellisse; i campioni isolati si scartano. Il peso passa da 1 a 0 fra 0,6 T e 1,4 T, con T = 5 + 0,75 · tolleranza; un filtro guidato dalla foto toglie i puntini e riporta il bordo sui contorni. Limite: il criterio non riconosce gli oggetti. Una camicia azzurra davanti al cielo viene presa con il cielo; si corregge con *Cancella*.
+
+**Risoluzione.** Le maschere si disegnano a 1000 px di lato lungo, sia in anteprima sia nel file. Su una sorgente simulata di 24 megapixel lo scarto medio fra i due è fra 0,1 e 0,6 livelli su 255. Un bordo netto risulta quindi largo circa 1/1000 del lato lungo.
+
+**Soggetto e luce.** `state.aim` contiene i punti indicati a mano; quando mancano si usa la stima statistica. Il catalogo dichiara in `Looks.AIM` quali trattamenti usano un punto e quale.
+
+Ricette: zone, maschere e punti indicati restano fuori, perché appartengono alla singola foto.
+
+Tempi in Chrome, anteprima a 1200 px: una sfumatura 94 ms, sessanta pennellate 239 ms, quattro zone 0,56 s; a 24 megapixel da 1,9 a 8,5 s. Mentre si dipinge la bozza si riduce per restare a circa dieci fotogrammi al secondo.
+
+## 5. Impaginazione
+
+Una disposizione è una funzione della larghezza W: dati i rapporti a = w/h delle foto, restituisce le caselle e l’altezza H(W). H cresce con W, quindi la composizione più grande che entra nella pagina si trova per bisezione.
+
+- **Affiancate**: stessa altezza h = (W − (n − 1) g)/Σa, con g lo spazio. Esempio: due foto 3:2 e 2:3 su 260 mm con g = 6 mm danno Σa = 2,167 e h = 117,2 mm.
+- **Una e le altre**: detta w la larghezza della colonna, k = Σ1/a delle foto impilate ed e la somma degli spazi fra loro, le due altezze coincidono per w = (W − g − a₀ e)/(1 + a₀ k). Si prova anche la composizione con la prima in alto e le altre in riga, e si tiene quella con le foto più grandi.
+- **Provini**: pellicola 35 mm in scala, fotogrammi 36 × 24 mm a passo 38 mm su strisce alte 35 mm.
+
+Il PDF contiene una pagina con un solo JPEG (filtro DCTDecode), senza librerie: la `MediaBox` è in punti, 1 punto = 25,4/72 mm, quindi un A4 misura 595,276 × 841,890 punti. Nei JPEG la densità di stampa si scrive nell’intestazione JFIF, se presente. L’A3 è composto a 293 punti per pollice perché Safari su iPhone rifiuta i canvas oltre 16,7 milioni di pixel.
+
+Le foto raccolte sono conservate come JPEG con lato lungo fino a 3600 px (qualità 95 %) e si decodificano una alla volta durante il salvataggio. Testi e strisce fanno parte dell’immagine: nel PDF non si possono selezionare.
+
+## 6. Modello di una pellicola
 
 Una pellicola può cominciare con regolazioni di sviluppo (campo `develop`), di solito il miscelatore: è così che le pellicole *Anni ’50* trattano ogni famiglia di colore per conto proprio. Poi ogni pellicola di `looks.js` è compilata da `Core.compile` in tre tabelle a 8 bit, una per canale, e applicata pixel per pixel da `Core.applyLook` in quest’ordine.
 
@@ -89,7 +125,7 @@ Esempio, *Negativo gentile*: punti (0; 0,035), (0,22; 0,21), (0,5; 0,52), (0,78;
 
 Le operazioni lavorano sui valori sRGB codificati (non lineari) a 8 bit per canale. È una scelta di semplicità e velocità: i risultati sono credibili all’occhio ma non sono una simulazione colorimetrica. In particolare la somma di luce di aloni e doppie esposizioni è approssimata con la fusione «screen», e le pellicole non derivano da misure densitometriche di emulsioni reali. L’infrarosso è una ricombinazione dei canali visibili: una fotocamera normale non registra la banda infrarossa.
 
-## 5. Resa dell’emulsione
+## 7. Resa dell’emulsione
 
 **Grana.** Una piastrella di rumore 512 × 512, generata dal seme, è ripetuta e fusa in «overlay». Con questa fusione lo scostamento è massimo ai mezzitoni e nullo sul nero e sul bianco puri, come sull’emulsione. Il rumore è la somma di due variabili uniformi (distribuzione triangolare). La piastrella è scalata di s = d · L / 1800, con L il lato lungo in pixel e d la dimensione relativa; una seconda ottava a 2,6 s aggiunge gli addensamenti. Esempio: con *Dimensione della grana* al 50 % si ha d = 0,6 + 0,5 · 2 = 1,6; su un file di 6000 px, s = 1,6 · 6000 / 1800 ≈ 5,3 px per granulo. Sotto s = 1 l’ampiezza è ridotta, perché i granuli più piccoli di un pixel si mediano. Se un livello in bianco e nero è acceso con intensità di almeno il 60 %, la grana finale diventa monocromatica.
 
@@ -128,7 +164,7 @@ I trattamenti con `scene: true` avvengono davanti all’obiettivo. Aggiunti dai 
 
 Tempi in Chrome su una sorgente simulata di 6000 × 4000 px, per singolo effetto: anteprima a 1100 px fra 3 e 260 ms, piena risoluzione fra 0,1 e 1,9 s.
 
-## 6. Ritaglio e cornici
+## 8. Ritaglio e cornici
 
 Il raddrizzamento ruota l’immagine di un angolo α attorno al centro del ritaglio e la ingrandisce del fattore
 
@@ -138,9 +174,9 @@ che è il minimo per cui il rettangolo ruotato copre ancora il riquadro w × h. 
 
 Le cornici ampliano l’immagine. La striscia 35 mm è in scala con il formato reale: il lato corto vale 24 mm, la pellicola 35 mm, quindi 5,5 mm di margine per parte con fori di 1,98 × 2,79 mm a passo 4,75 mm. Esempio: ritaglio di 6000 × 4000 px, 1 mm = 4000 / 24 ≈ 166,7 px, margine 917 px, stampa finale 6466 × 5834 px. Il lato lungo scelto in esportazione comprende la cornice.
 
-## 7. Disposizione della pagina
+## 9. Disposizione della pagina
 
-La finestra contiene una barra di 46 px, la foto e una sola colonna di strumenti con sei pannelli, uno visibile alla volta. `arrange()` in `app.js` decide dove mettere la colonna: calcola l’area che la foto avrebbe con gli strumenti a lato e in basso e sceglie la maggiore. Per una foto di rapporto a = larghezza/altezza in uno spazio w × h, la larghezza adattata è k = min(w, h · a) e l’area vale k² / a.
+La finestra contiene una barra di 46 px, la foto e una sola colonna di strumenti con sette pannelli, uno visibile alla volta. `arrange()` in `app.js` decide dove mettere la colonna: calcola l’area che la foto avrebbe con gli strumenti a lato e in basso e sceglie la maggiore. Per una foto di rapporto a = larghezza/altezza in uno spazio w × h, la larghezza adattata è k = min(w, h · a) e l’area vale k² / a.
 
 Esempio: finestra di 1512 × 860 px, foto 3:2, barra di 46 px, margini di 12 px. Con gli strumenti a lato (320 px) lo spazio è 1168 × 790 px, k = min(1168; 1185) = 1168 px e l’area è circa 909 000 px². Con gli strumenti in basso (232 px) lo spazio è 1488 × 558 px, k = 837 px e l’area è circa 467 000 px². Si sceglie il lato.
 
@@ -161,7 +197,7 @@ La scelta si rifà all’apertura di una foto e al cambio di finestra, mai duran
 
 I fogli di stile e gli script sono richiamati con `?v=` seguito dalla versione: a ogni rilascio va aggiornato in `index.html`, altrimenti i browser possono usare per qualche minuto file vecchi insieme a quelli nuovi.
 
-## 8. Aggiungere una pellicola
+## 10. Aggiungere una pellicola
 
 Basta una voce nell’elenco `FILM` di `looks.js`. Esempio di negativo freddo e poco saturo:
 
@@ -174,12 +210,12 @@ Basta una voce nell’elenco `FILM` di `looks.js`. Esempio di negativo freddo e 
   fx: { grain: .25, grainSize: 1.2, halation: .1 } }
 ```
 
-`id` deve essere unico; `group` è una delle famiglie esistenti. Dopo la modifica conviene eseguire le due prove della sezione 1, che controllano la nuova voce. Per usarla in una ricetta casuale si aggiunge una famiglia in `recipes.js`.
+`id` deve essere unico; `group` è una delle famiglie esistenti. Dopo la modifica conviene eseguire le prove della sezione 1, che controllano la nuova voce. Per usarla in una ricetta casuale si aggiunge una famiglia in `recipes.js`.
 
-## 9. Dati conservati nel browser
+## 11. Dati conservati nel browser
 
-La chiave `camera-obscura` di `localStorage` contiene: scritta di bordo, firma, formato, risoluzione e qualità di esportazione, preferenza sull’ingrandimento durante la regolazione, banchi chiusi, ricette personali. Le fotografie non vengono mai memorizzate. Le ricette importate da file sono ricostruite campo per campo: valori fuori intervallo o trattamenti sconosciuti vengono scartati. Le ricette salvate fino alla 2.2 si convertono all’avvio: l’esposizione, che allora moltiplicava i valori codificati, diventa in diaframmi con un fattore 2,2; la resa è simile, non identica.
+La chiave `camera-obscura` di `localStorage` contiene: scritta di bordo, firma, formato, risoluzione e qualità di esportazione, preferenza sull’ingrandimento durante la regolazione, banchi chiusi, misura del pennello, ultime scelte d’impaginazione, ricette personali. Le fotografie non vengono mai memorizzate. Le ricette importate da file sono ricostruite campo per campo: valori fuori intervallo o trattamenti sconosciuti vengono scartati. Le ricette salvate fino alla 2.2 si convertono all’avvio: l’esposizione, che allora moltiplicava i valori codificati, diventa in diaframmi con un fattore 2,2; la resa è simile, non identica.
 
-## 10. Compatibilità
+## 12. Compatibilità
 
 Servono canvas 2D con metodi di fusione (`overlay`, `screen`, `multiply`, `lighter`), `<dialog>` e `clip-path`: Chrome, Edge, Firefox e Safari recenti. Su iPad e iPhone la memoria dei canvas è limitata: se l’esportazione alla risoluzione nativa fallisce, l’app lo segnala e basta scegliere un lato lungo minore. L’immagine esportata è ridisegnata e non conserva i metadati EXIF.

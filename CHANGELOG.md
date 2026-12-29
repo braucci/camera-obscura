@@ -2,6 +2,18 @@
 
 Il progetto segue il versionamento semantico.
 
+## 2.4.0 — 29 dicembre 2026
+
+Ritocchi locali, soggetto indicato a mano e pagine con più foto.
+
+- **Zone**, nuovo pannello: pennello, sfumatura ed ellisse, ciascuna con undici regolazioni proprie. Si combinano, si invertono, si duplicano e restano agganciate alla foto anche cambiando ritaglio.
+- *Solo colori simili* limita una zona ai toni sotto il pennello, con tolleranza regolabile.
+- **Maschera** su ogni livello: un trattamento si può togliere, o mostrare, solo dove si dipinge.
+- **Indica il soggetto** e **Indica la luce** in quindici trattamenti: un tocco sulla foto sposta il centro dell’effetto.
+- **Pagina**: dittici, trittici, griglie, una foto grande e le altre, fogli di provini su strisce 35 mm. Formati di stampa fino all’A3 e da schermo, didascalie, titolo, firma; salvataggio in PDF, JPEG e PNG.
+- Il pannello «Formato» si chiama ora **Taglio**.
+- Su iPhone e iPad i campi di testo non provocano più l’ingrandimento automatico della pagina.
+
 ## 2.3.0 — 29 dicembre 2026
 
 Uno sviluppo completo e una nuova famiglia di trattamenti.

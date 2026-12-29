@@ -3,7 +3,8 @@
  * Camera Obscura — app.js
  * Interfaccia dell'atelier: carica la foto, tiene lo stato dello sviluppo
  * con la sua cronologia, disegna i pannelli e chiede al motore (engine.js)
- * l'anteprima e il file finale.
+ * l'anteprima e il file finale. Zone, maschere e soggetto sono in
+ * retouch.js, le pagine con più foto in desk.js.
  *
  * Regola unica: ogni modifica passa da mutate() o da un cursore; entrambi
  * salvano lo stato precedente nella cronologia e ridisegnano il necessario.
@@ -30,6 +31,10 @@
     help: '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.3a2.8 2.8 0 1 1 4 2.6c-.9.5-1.3 1-1.3 2.1m0 3v.2"/>',
     wand: '<path d="m4 20 10.5-10.5M13 8l3 3M17 3v4M15 5h4M20.5 10v3M19 11.5h3M8.5 3.5v3M7 5h3"/>', alert: '<path d="M12 4 2.5 20h19zM12 10v5m0 2.4v.3"/>',
     dropper: '<path d="M11.5 8.5 4 16v4h4l7.5-7.5M9.5 6.5l8 8M13 10l3.3-3.3a2.3 2.3 0 0 1 3.2 0 2.3 2.3 0 0 1 0-3.2L17 7"/>',
+    brush: '<path d="M20.5 3.5c-4 1.5-8 5-10.3 8.7l2.6 2.6c3.7-2.3 6.7-6.8 7.7-11.3zM9.5 13c-2.5.2-3.6 1.9-3.9 3.9-.2 1.3-1 2.2-2.1 2.7 3.6 1.3 8.6.3 8.7-4z"/>', copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 5.5v-1a1 1 0 0 0-1-1h-10a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/>',
+    linear: '<path d="M4 4h16M4 9h16"/><path d="M4 14.5h16" stroke-dasharray="3 2.6"/><path d="M4 20h16" stroke-dasharray="1 3.6"/>', radial: '<ellipse cx="12" cy="12" rx="9.5" ry="7"/><ellipse cx="12" cy="12" rx="4.5" ry="3" stroke-dasharray="2 2"/>',
+    page: '<path d="M4 3h16v18H4z"/><path d="M7 7h4v6H7zM13 7h4v6h-4zM7 17h7"/>', pencil: '<path d="m4 20 1-4L16.5 4.5a1.5 1.5 0 0 1 2 0l1 1a1.5 1.5 0 0 1 0 2L8 19zM14.5 6.5l3 3"/>',
+    target: '<circle cx="12" cy="12" r="6"/><path d="M12 2.5v5m0 9v5M2.5 12h5m9 0h5"/>',
     dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><g fill="currentColor" stroke="none"><circle cx="8" cy="8" r="1.25"/><circle cx="16" cy="8" r="1.25"/><circle cx="12" cy="12" r="1.25"/><circle cx="8" cy="16" r="1.25"/><circle cx="16" cy="16" r="1.25"/></g>'
   };
   const icon = n => '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[n] + "</svg>";
@@ -62,7 +67,9 @@
   let raf = 0, draftPending = false, settleTimer = 0, noticeTimer = 0, thumbTimer = 0, outputURL = null, working = false;
   const thumbs = new Map(), controls = [];
 
-  function announce(msg) { clearTimeout(noticeTimer); $("notice").textContent = msg; noticeTimer = setTimeout(() => ($("notice").textContent = ""), 3800); }
+  function announce(msg) { // una finestra aperta copre tutto il resto: l'avviso deve starle dentro per vedersi
+    const host = document.querySelector("dialog[open]") || document.body; if ($("notice").parentElement !== host) host.append($("notice"));
+    clearTimeout(noticeTimer); $("notice").textContent = msg; noticeTimer = setTimeout(() => ($("notice").textContent = ""), 3800); }
   function remember() { before.push(clone(state)); if (before.length > 45) before.shift(); after = []; historyButtons(); }
   function historyButtons() { $("undo").disabled = !before.length; $("redo").disabled = !after.length; }
   function goHistory(forward) {
@@ -71,6 +78,8 @@
     to.push(clone(state)); state = from.pop(); if (view === "before") view = "after"; syncAll();
   }
   $("undo").onclick = () => goHistory(false); $("redo").onclick = () => goHistory(true);
+  // Rinuncia all'ultima modifica senza lasciarne traccia: serve ai gesti interrotti.
+  function forget() { if (before.length) { state = before.pop(); syncAll(); } }
   function mutate(fn) { remember(); fn(); if (view === "before") view = "after"; syncAll(); }
 
   /* ------------------------------------------------------------------ */
@@ -269,11 +278,16 @@
   function setPicking(kind) {
     picking = picking === kind ? null : kind; area.classList.toggle("picking", !!picking);
     $("pick-neutral").setAttribute("aria-pressed", picking === "neutral"); $("pick-band").setAttribute("aria-pressed", picking === "band");
-    if (picking) announce(picking === "neutral" ? "Tocca nella foto qualcosa che dovrebbe essere grigio" : "Tocca nella foto il colore da regolare");
+    if (picking) announce({ neutral: "Tocca nella foto qualcosa che dovrebbe essere grigio", band: "Tocca nella foto il colore da regolare", focus: "Tocca il soggetto, o trascina il segno", bright: "Tocca la sorgente di luce, o trascina il segno" }[picking]);
+    if (tab === "sheet" || tab === "layers") syncLayers(); retouch.frame();
   }
   $("pick-neutral").onclick = () => setPicking("neutral"); $("pick-band").onclick = () => setPicking("band");
+  // Punto della stampa sotto il dito, in frazioni di larghezza e altezza.
+  function printAt(e) { const r = $("photo").getBoundingClientRect(); return turned ? [(e.clientY - r.top) / r.height, (r.right - e.clientX) / r.width] : [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+  // Soggetto o luce indicati a mano: il segno segue il dito, l'effetto si ridisegna con lui.
+  function aimAt(e) { const [u, v] = printAt(e), k = n => Math.max(0, Math.min(1, n)); state.aim[picking] = D.toSource(img, state, k(u), k(v)); schedule(true); retouch.frame(); }
   function pickAt(e) {
-    const r = $("photo").getBoundingClientRect(), u = turned ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width, v = turned ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height, kind = picking;
+    const [u, v] = printAt(e), kind = picking;
     if (kind === "neutral") {
       const c = D.sample(img, state, u, v); if (!c) { announce("Tocca un punto dentro la foto."); return; }
       if (Math.max(...c) > 252 || Math.max(...c) < 10) { announce("Troppo chiaro o troppo scuro: scegli un grigio medio."); return; }
@@ -322,16 +336,28 @@
   for (const [id, key, prop] of [["ascii-palette", "palette", "value"], ["ascii-set", "set", "value"], ["ascii-light", "light", "checked"]])
     $(id).onchange = () => mutate(() => (asciiSettings()[key] = $(id)[prop]));
 
-  const TABS = ["sheet", "light", "colour", "film", "crop", "layers"];
+  const TABS = ["sheet", "light", "colour", "zones", "film", "crop", "layers"];
   function selectTab(name) {
     tab = name;
     document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === name));
     for (const n of TABS) $("panel-" + n).hidden = n !== name;
     if (name === "sheet" || name === "layers") syncLayers(); // i due pannelli mostrano gli stessi cursori
-    if (name !== "colour" && picking) setPicking(null);
+    if (picking) setPicking(null);
+    retouch.enter();
     if (name === "light") { if (img && !counts) measure($("photo")); histogram(); drawCurve(); }
   }
   document.querySelectorAll("[data-tab]").forEach(b => (b.onclick = () => selectTab(b.dataset.tab)));
+
+  /* ------------------------------------------------------------------ */
+  /* Zone, maschere e soggetto (retouch.js)                              */
+  /* ------------------------------------------------------------------ */
+  function showAfter() { if (view === "before") { view = "after"; syncView(); } }
+  const retouch = Retouch.init({
+    D, $, slider, button, icon, prefs, savePrefs, signed, pct, ev, announce, seed, mutate, remember, forget, schedule, showAfter,
+    state: () => state, img: () => img, tab: () => tab, at: e => printAt(e),
+    editable: () => view !== "split" && !solo && !peek, aiming: () => (picking === "focus" || picking === "bright" ? picking : null), aim: kind => setPicking(kind),
+    relayer: () => { syncLayers(); retouch.sync(); }, repaintControls: () => controls.forEach(fn => fn())
+  });
 
   /* ------------------------------------------------------------------ */
   /* Livelli                                                             */
@@ -396,6 +422,7 @@
           slider(wrap, { label: "Variabilità", min: 0, max: 100, format: pct, def: 70 }, { get: () => l.variation, set: v => { l.variation = v; dice.disabled = !v; }, refresh: false });
           wrap.append(dice);
         }
+        retouch.mountLayer(l, wrap);
       }
       host.append(wrap);
       if (String(l.sequence) === focusId) eye.focus({ preventScroll: true });
@@ -409,10 +436,11 @@
     const def = D.byId[l.id];
     slider(host, { label: def.name, min: 0, max: 100, format: pct, def: def.strength }, { get: () => l.strength, set: v => (l.strength = v), refresh: false });
     if (def.variable) { const b = button("Nuova variante di " + def.name, "dice", () => mutate(() => (l.seed = seed()))); b.disabled = !l.variation; host.append(b); }
+    if (def.aim) { const b = button(def.aim === "focus" ? "Indica il soggetto sulla foto" : "Indica la luce sulla foto", "target", () => setPicking(def.aim)); b.setAttribute("aria-pressed", picking === def.aim); host.append(b); }
   }
   $("purge").onclick = () => mutate(() => (state.layers = activeLayers()));
   $("restart").onclick = () => mutate(() => {
-    const s = freshState(); state.light = s.light; state.layers = [];
+    const s = freshState(); state.light = s.light; state.layers = []; state.zones = [];
     state.film = { ...s.film, edge: state.film.edge, signature: state.film.signature, sign: state.film.sign };
   });
 
@@ -462,7 +490,7 @@
     const w = Math.max(1, Math.min(aw, ah * a) * zoom), h = Math.max(1, w / a), t = $("turn").style, s = $("stage").style;
     t.width = w + "px"; t.height = h + "px";
     s.width = (turned ? h : w) + "px"; s.height = (turned ? w : h) + "px";
-    s.transform = turned ? "translate(-50%, -50%) rotate(90deg)" : "translate(-50%, -50%)";
+    s.transform = turned ? "translate(-50%, -50%) rotate(90deg)" : "translate(-50%, -50%)"; retouch.frame();
     $("zoom").textContent = zoom === 1 ? "Adatta" : Math.round(zoom * 100) + "%"; $("minus").disabled = zoom <= 1; $("plus").disabled = zoom >= 5;
     area.classList.toggle("zoomed", zoom > 1);
   }
@@ -527,23 +555,31 @@
   area.addEventListener("gesturechange", e => { e.preventDefault(); if (!fingers.size) zoomAt(gestureZoom * e.scale, e.clientX, e.clientY); });
 
   // Un dito: divisore, spostamento o «tieni premuto». Due dita: zoom e spostamento.
+  // Con una zona o una maschera aperta, un dito solo dipinge o sposta le maniglie (retouch.js); la barra spaziatrice restituisce lo spostamento.
+  let spaceDown = false;
   const fingers = new Map(); let drag = null, holdTimer = 0, lastTap = null;
   const span = () => { const [p, q] = [...fingers.values()]; return { d: Math.max(1, Math.hypot(p.x - q.x, p.y - q.y)), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
   const splitAt = e => { const r = $("photo").getBoundingClientRect(); return turned ? (e.clientY - r.top) / r.height * 100 : (e.clientX - r.left) / r.width * 100; };
   function moveSplit(e) { split = Math.max(0, Math.min(100, splitAt(e))); syncView(); }
   area.addEventListener("pointerdown", e => {
     if (e.button || !img) return;
-    if (picking) { e.preventDefault(); pickAt(e); return; }
+    const aiming = picking === "focus" || picking === "bright";
+    if (picking && !aiming) { e.preventDefault(); pickAt(e); return; }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { area.setPointerCapture(e.pointerId); } catch (err) { /* puntatore già rilasciato */ }
     clearTimeout(holdTimer);
-    if (fingers.size === 2) { setPeek(false); drag = { kind: "pinch", zoom, ...span() }; return; }
+    if (fingers.size === 1 && aiming) { showAfter(); remember(); drag = { kind: "aim" }; aimAt(e); return; }
+    if (fingers.size === 1 && !spaceDown && retouch.active()) { e.preventDefault(); drag = { kind: "retouch" }; retouch.down(e); return; }
+    if (fingers.size === 2) { if (drag && drag.kind === "retouch") retouch.cancel(); setPeek(false); drag = { kind: "pinch", zoom, ...span() }; return; }
     if (fingers.size > 2) return;
     const r = $("photo").getBoundingClientRect(), near = Math.abs(splitAt(e) - split) / 100 * (turned ? r.height : r.width) < 30;
     if (view === "split" && (zoom === 1 || near)) { drag = { kind: "split", x: e.clientX, y: e.clientY, t: e.timeStamp }; moveSplit(e); }
     else { drag = { kind: "hold", x: e.clientX, y: e.clientY, t: e.timeStamp }; holdTimer = setTimeout(() => setPeek(true), e.pointerType === "mouse" ? 200 : 280); }
   });
   area.addEventListener("pointermove", e => {
+    retouch.hover(e);
     const f = fingers.get(e.pointerId); if (!f || !drag) return;
+    if (drag.kind === "retouch") { f.x = e.clientX; f.y = e.clientY; retouch.move(e); return; }
+    if (drag.kind === "aim") { aimAt(e); return; }
     const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
     if (drag.kind === "pinch") {
       if (fingers.size < 2) return;
@@ -558,6 +594,8 @@
   function lifted(e) {
     if (!fingers.delete(e.pointerId)) return;
     clearTimeout(holdTimer);
+    if (drag && drag.kind === "retouch") { if (e.type === "pointercancel") retouch.cancel(); else retouch.up(e); drag = null; return; }
+    if (drag && drag.kind === "aim") { const what = picking; drag = null; setPicking(null); schedule(); syncAll(); announce(what === "bright" ? "Luce indicata" : "Soggetto indicato"); return; }
     const tap = drag && drag.kind === "hold" && !peek && e.type === "pointerup" && e.timeStamp - drag.t < 260;
     setPeek(false);
     if (tap && lastTap && e.timeStamp - lastTap.t < 340 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { lastTap = null; zoomAt(zoom > 1 ? 1 : 2.5, e.clientX, e.clientY); }
@@ -768,7 +806,8 @@
     const film = clone(state.film); delete film.edge; delete film.signature; delete film.sign;
     const recipe = cleanRecipe({ name: $("recipe-name").value, light: state.light, film, ascii: state.ascii, layers: activeLayers() });
     prefs.recipes = prefs.recipes.filter(r => r.name !== recipe.name); prefs.recipes.unshift(recipe); savePrefs();
-    $("recipe-dialog").close(); buildCards(); announce("Ricetta salvata: " + recipe.name);
+    const local = state.zones.length || activeLayers().some(l => l.mask && !Zones.isEmpty(l.mask));
+    $("recipe-dialog").close(); buildCards(); announce("Ricetta salvata: " + recipe.name + (local ? ". Zone e maschere restano su questa foto" : ""));
   });
   $("recipe-export").onclick = () => {
     if (!prefs.recipes.length) { announce("Non hai ancora ricette da esportare."); return; }
@@ -797,7 +836,7 @@
     $("ascii-options").hidden = !activeLayers().some(l => l.id === "ascii");
     $("frame").value = f.frame; $("edge").value = f.edge; $("edge-field").hidden = !["135", "120"].includes(f.frame);
     $("sign-on").checked = f.sign; $("signature").value = f.signature; $("sign-field").hidden = !f.sign;
-    syncLayers(); syncCardStatus(); refreshRecipes(); arrange(); schedule();
+    syncLayers(); retouch.sync(); syncCardStatus(); refreshRecipes(); arrange(); schedule();
   }
 
   /* ------------------------------------------------------------------ */
@@ -809,7 +848,7 @@
       await new Promise((ok, no) => { pic.onload = ok; pic.onerror = no; pic.src = source; });
       if (serial !== loadSequence) return;
       if (!pic.naturalWidth) throw Error("Immagine vuota");
-      img = pic; fileName = name; state = freshState();
+      img = pic; fileName = name; state = freshState(); retouch.forgetAll(); if (picking) setPicking(null);
       if (demo) { const l = newLayer("tungsten", 307); l.strength = 70; recordLayer(l, "foto dimostrativa"); state.film.grain = 12; }
       before = []; after = []; zoom = 1; view = "after"; peek = false; beforeKey = ""; thumbs.forEach(D.release); thumbs.clear();
       $("filename").textContent = name; $("source-size").textContent = pic.naturalWidth + " × " + pic.naturalHeight + " px"; $("export").disabled = false;
@@ -821,16 +860,16 @@
   $("open").onclick = () => $("file").click(); $("file").onchange = e => { openFile(e.target.files[0]); e.target.value = ""; };
   window.addEventListener("dragover", e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); app.classList.add("dragging"); } });
   window.addEventListener("dragleave", e => { if (!e.relatedTarget) app.classList.remove("dragging"); });
-  window.addEventListener("drop", e => { e.preventDefault(); app.classList.remove("dragging"); openFile(e.dataTransfer.files[0]); });
+  window.addEventListener("drop", e => { e.preventDefault(); app.classList.remove("dragging"); const files = [...e.dataTransfer.files]; if (desk.isOpen()) desk.addFiles(files); else openFile(files[0]); });
   // Si può anche incollare un'immagine copiata da un'altra applicazione.
-  window.addEventListener("paste", e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => x.type.startsWith("image/")); if (f) openFile(f); });
+  window.addEventListener("paste", e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => x.type.startsWith("image/")); if (f) { if (desk.isOpen()) desk.addFiles([f]); else openFile(f); } });
 
   /* ------------------------------------------------------------------ */
   /* Tastiera e finestre di dialogo                                      */
   /* ------------------------------------------------------------------ */
   document.querySelectorAll("dialog").forEach(d => {
     d.querySelectorAll("[data-close]").forEach(b => (b.onclick = () => d.close()));
-    d.addEventListener("click", e => { if (e.target === d) d.close(); }); // clic sullo sfondo
+    d.addEventListener("click", e => { if (e.target === d && d.id !== "desk") d.close(); }); // clic sullo sfondo
   });
   $("help").onclick = $("help-2").onclick = () => $("help-dialog").showModal();
   $("grow").checked = prefs.grow !== false; $("grow").onchange = () => { prefs.grow = $("grow").checked; savePrefs(); };
@@ -844,7 +883,9 @@
       return;
     }
     if (typing || e.altKey) return;
+    if (e.key === " " && ((retouch.active() && area.matches(":hover")) || (!/^(BUTTON|SUMMARY|A)$/.test(e.target.tagName) && e.target.type !== "checkbox"))) { spaceDown = true; e.preventDefault(); return; }
     if (e.key === "Escape" && picking) setPicking(null);
+    else if (!/^(range|checkbox)$/.test(e.target.type || "") && e.target !== curveBox && retouch.key(e)) e.preventDefault();
     else if (e.key === "Escape" && solo) setSolo(false);
     else if (key === "o") setPeek(true);
     else if (key === "c") toggleSplit();
@@ -855,6 +896,7 @@
     else if (e.key === "0") zoomTo(1);
     else if (e.key === "?") $("help-dialog").showModal();
   });
+  document.addEventListener("keyup", e => { if (e.key === " ") spaceDown = false; });
   document.addEventListener("keyup", e => { if (e.key.toLowerCase() === "o") setPeek(false); });
   window.addEventListener("blur", () => setPeek(false));
 
@@ -898,6 +940,17 @@
     } catch (err) { console.error(err); $("feedback").textContent = "Memoria o formato non disponibili. Prova con un lato lungo più piccolo o con PNG."; }
     finally { if (canvas) D.release(canvas); save.disabled = false; working = false; }
   });
+
+  /* ------------------------------------------------------------------ */
+  /* Impaginazione (desk.js)                                             */
+  /* ------------------------------------------------------------------ */
+  const desk = Desk.init({
+    D, $, slider, button, icon, prefs, savePrefs, pct, announce, repaintControls: () => controls.forEach(fn => fn()),
+    ready: () => !!img, print: max => D.render(img, state, max), name: () => fileName.replace(/\.[^.]*$/, ""),
+    key: () => loadSequence + JSON.stringify([state.crop, state.light, state.film, state.aim]) + state.zones.map(Zones.key).join() + activeLayers().map(l => [l.id, l.strength, l.variation, l.seed, JSON.stringify(l.ascii || 0), l.mask ? Zones.key(l.mask) : ""].join()).join("/"),
+    edge: () => (state.film.edge || "").toUpperCase(), signature: () => (state.film.signature || "").trim() || "Biagio Raucci"
+  });
+  $("desk-open").onclick = desk.open; $("desk-open-2").onclick = () => { $("dialog").close(); desk.open(); };
 
   /* ------------------------------------------------------------------ */
   /* Avvio                                                               */

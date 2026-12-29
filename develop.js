@@ -295,7 +295,7 @@ const Develop = (() => {
     return BANDS.reduce((best, band, i) => (far(band[1]) < far(BANDS[best][1]) ? i : best), 0);
   }
 
-  return { BANDS, RANGE, MAP_SIDE, blank, clean, isFlat, active, compile, maps, run, auto, neutral, bandOf, relight, whites, blacks };
+  return { BANDS, RANGE, MAP_SIDE, guided, blank, clean, isFlat, active, compile, maps, run, auto, neutral, bandOf, relight, whites, blacks };
 })();
 
 if (typeof module !== "undefined") module.exports = Develop;

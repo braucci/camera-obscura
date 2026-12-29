@@ -14,14 +14,18 @@
   <title>Camera Obscura — Atelier di Biagio Raucci</title>
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./style.css?v=2.3.0">
-  <script defer src="./demo.js?v=2.3.0"></script>
-  <script defer src="./core.js?v=2.3.0"></script>
-  <script defer src="./develop.js?v=2.3.0"></script>
-  <script defer src="./looks.js?v=2.3.0"></script>
-  <script defer src="./engine.js?v=2.3.0"></script>
-  <script defer src="./recipes.js?v=2.3.0"></script>
-  <script defer src="./app.js?v=2.3.0"></script>
+  <link rel="stylesheet" href="./style.css?v=2.4.0">
+  <script defer src="./demo.js?v=2.4.0"></script>
+  <script defer src="./core.js?v=2.4.0"></script>
+  <script defer src="./develop.js?v=2.4.0"></script>
+  <script defer src="./zones.js?v=2.4.0"></script>
+  <script defer src="./looks.js?v=2.4.0"></script>
+  <script defer src="./engine.js?v=2.4.0"></script>
+  <script defer src="./recipes.js?v=2.4.0"></script>
+  <script defer src="./pages.js?v=2.4.0"></script>
+  <script defer src="./retouch.js?v=2.4.0"></script>
+  <script defer src="./desk.js?v=2.4.0"></script>
+  <script defer src="./app.js?v=2.4.0"></script>
 </head>
 <body>
 
@@ -51,6 +55,7 @@
     <button class="icon" id="help" aria-label="Guida e scorciatoie" title="Guida e scorciatoie"><i data-icon="help"></i></button>
     <button id="solo" title="Solo foto, a tutto schermo (F)" aria-label="Solo foto, a tutto schermo"><i data-icon="expand"></i><span>Solo foto</span></button>
     <button id="open" aria-label="Apri foto"><i data-icon="folder"></i><span>Apri</span></button>
+    <button id="desk-open" title="Componi una pagina con più foto" aria-label="Componi una pagina con più foto"><i data-icon="page"></i><span>Pagina</span></button>
     <button id="export" class="primary" aria-label="Esporta" disabled><i data-icon="download"></i><span>Esporta</span></button>
   </div>
   <input hidden type="file" id="file" accept="image/*">
@@ -63,6 +68,8 @@
       <div id="stage">
         <canvas id="photo" aria-label="Anteprima fotografica"></canvas>
         <canvas id="before" aria-hidden="true"></canvas>
+        <canvas id="veil" aria-hidden="true" hidden></canvas>
+        <svg id="marks" aria-hidden="true"></svg>
         <div id="split" role="slider" tabindex="0" aria-label="Divisore del confronto" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span><i data-icon="split"></i></span></div>
         <span class="tag tag-before">Originale</span>
         <span class="tag tag-after">Sviluppo</span>
@@ -70,6 +77,7 @@
     </div>
   </div>
 </main>
+<div id="ring" aria-hidden="true" hidden></div>
 <div id="drop">Rilascia qui la fotografia</div>
 
 <div id="solo-bar" role="group" aria-label="Comandi della vista solo foto">
@@ -83,8 +91,9 @@
     <button data-tab="sheet">Provini</button>
     <button data-tab="light">Luce</button>
     <button data-tab="colour">Colore</button>
+    <button data-tab="zones">Zone</button>
     <button data-tab="film">Pellicola</button>
-    <button data-tab="crop">Formato</button>
+    <button data-tab="crop">Taglio</button>
     <button data-tab="layers">Livelli <span class="count" id="count">0</span></button>
   </div>
 
@@ -156,6 +165,32 @@
     <button id="zero-colour" class="subtle"><i data-icon="reset"></i>Azzera tutto il colore</button>
   </section>
 
+  <section class="panel" id="panel-zones" hidden>
+    <div class="zone-new" role="group" aria-label="Nuova zona">
+      <button data-new-zone="brush" title="Dipingi la zona con il dito o il mouse"><i data-icon="brush"></i>Pennello</button>
+      <button data-new-zone="linear" title="Dal bordo verso il centro: cieli, primi piani"><i data-icon="linear"></i>Sfumatura</button>
+      <button data-new-zone="radial" title="Dentro o attorno a un’ellisse: volti, vignette"><i data-icon="radial"></i>Ellisse</button>
+    </div>
+    <p class="empty" id="zones-empty">Una zona è una parte della foto con regolazioni sue: scurire il cielo, schiarire un volto, sfocare lo sfondo. Scegli da dove cominciare.</p>
+    <div id="zone-list"></div>
+    <div id="zone-edit" hidden>
+      <div id="zone-editor">
+        <div id="mask-editor">
+          <div class="switcher" id="mask-kinds" role="group" aria-label="Forma della maschera" hidden><button type="button" data-mask-kind="brush">Pennello</button><button type="button" data-mask-kind="linear">Sfumatura</button><button type="button" data-mask-kind="radial">Ellisse</button></div>
+          <div class="switcher" id="mask-tools" role="group" aria-label="Attrezzo"><button type="button" data-tool="move">Sposta</button><button type="button" data-tool="paint">Dipingi</button><button type="button" data-tool="erase">Cancella</button></div>
+          <div class="fields" id="mask-brush"></div>
+          <div class="fields" id="mask-feather"></div>
+          <div class="fields" id="mask-tolerance" hidden></div>
+          <div class="row mask-flags"><button type="button" class="subtle" id="mask-invert" aria-pressed="false" title="Scambia dentro e fuori">Inverti</button><button type="button" class="subtle" id="mask-similar" aria-pressed="false" title="La zona prende soltanto i colori vicini a quelli sotto il pennello">Solo colori simili</button><button type="button" class="subtle" id="mask-show" aria-pressed="false" title="Velo rosso sulla parte scelta">Mostra l’area</button></div>
+        </div>
+      </div>
+      <details class="bench" id="zone-bench" open>
+        <summary><span>Regolazioni della zona</span><button class="icon bench-reset" type="button" aria-label="Azzera le regolazioni della zona" title="Azzera le regolazioni della zona"><i data-icon="reset"></i></button><i data-icon="down"></i></summary>
+        <div class="fields" id="zone-adjust"></div>
+      </details>
+    </div>
+  </section>
+
   <section class="panel" id="panel-film" hidden>
     <div id="film-sliders" class="fields"></div>
     <button id="reseed" class="subtle" title="Cambia la disposizione di grana, polvere e infiltrazioni"><i data-icon="dice"></i>Nuova disposizione</button>
@@ -200,7 +235,7 @@
     </div>
     <div class="row">
       <button id="purge" class="subtle" hidden title="Elimina i livelli spenti"><i data-icon="trash"></i>Elimina gli spenti</button>
-      <button id="restart" class="subtle" title="Toglie livelli e regolazioni; il ritaglio resta"><i data-icon="reset"></i>Ricomincia</button>
+      <button id="restart" class="subtle" title="Toglie livelli, zone e regolazioni; il ritaglio resta"><i data-icon="reset"></i>Ricomincia</button>
       <button id="help-2" class="subtle"><i data-icon="help"></i>Guida</button>
     </div>
   </section>
@@ -227,6 +262,33 @@
     <button class="primary full" id="save" type="submit"><i data-icon="download"></i>Salva fotografia</button>
     <p id="feedback" role="status"></p>
     <a id="download" hidden>Apri o scarica il file</a>
+    <div class="group"><button type="button" class="subtle" id="desk-open-2"><i data-icon="page"></i>Componi una pagina con più foto</button></div>
+  </form>
+</dialog>
+
+<dialog id="desk" aria-label="Componi una pagina">
+  <div class="dialoghead"><h2>Componi una pagina</h2><button type="button" class="icon" data-close aria-label="Torna alla foto"><i data-icon="close"></i></button></div>
+  <div class="desk-view"><canvas id="desk-page" aria-label="Anteprima della pagina"></canvas><p id="desk-empty">Aggiungi la foto che stai sviluppando, poi torna indietro, aprine un’altra e aggiungi anche quella.</p></div>
+  <form id="desk-form">
+    <div class="desk-add"><button type="button" id="desk-now"><i data-icon="plus"></i>Lo sviluppo attuale</button><button type="button" id="desk-more"><i data-icon="folder"></i>Dal dispositivo</button><input hidden type="file" id="desk-files" accept="image/*" multiple></div>
+    <div id="desk-tray" role="group" aria-label="Foto nella pagina"></div>
+    <div id="desk-item"><div id="desk-item-tools"></div><label class="field" id="desk-caption-field">Didascalia di questa foto<input id="desk-caption" maxlength="90" autocomplete="off"></label></div>
+    <div id="desk-templates" role="group" aria-label="Disposizione"></div>
+    <div class="fields">
+      <label class="field">Formato della pagina<select id="desk-format"></select></label>
+      <div class="switcher" id="desk-orient" role="group" aria-label="Orientamento"><button type="button" data-orient="wide">Orizzontale</button><button type="button" data-orient="tall">Verticale</button></div>
+      <div class="switcher" id="desk-fill" role="group" aria-label="Adattamento delle foto"><button type="button" data-fill="no">Foto intere</button><button type="button" data-fill="yes">Riempi le caselle</button></div>
+    </div>
+    <p class="hint" id="desk-hint">Trascina una foto nella pagina per scegliere che cosa resta inquadrato.</p>
+    <div class="fields" id="desk-sliders"></div>
+    <div class="fields" id="desk-per"></div>
+    <div class="desk-line"><span>Fondo</span><div id="desk-papers" role="group" aria-label="Fondo della pagina"></div></div>
+    <label class="field">Titolo a piè di pagina<input id="desk-title" maxlength="90" autocomplete="off" placeholder="Facoltativo"></label>
+    <label class="toggle" id="desk-captions-field">Didascalie sotto le foto<input id="desk-captions" type="checkbox" role="switch"></label>
+    <label class="toggle">Firma<input id="desk-sign" type="checkbox" role="switch"></label>
+    <div class="desk-save"><p class="hint" id="desk-size"></p>
+      <div class="desk-line"><select id="desk-type" aria-label="Formato del file"><option value="pdf">PDF per la stampa</option><option value="jpeg">JPEG</option><option value="png">PNG</option></select><button class="primary" id="desk-save" type="submit"><i data-icon="download"></i>Salva pagina</button></div>
+      <p id="desk-feedback" role="status"></p><a id="desk-link" hidden>Apri o scarica il file</a></div>
   </form>
 </dialog>
 
@@ -234,7 +296,7 @@
   <form id="recipe-form">
     <div class="dialoghead"><h2>Salva fra le tue ricette</h2><button type="button" class="icon" data-close aria-label="Chiudi"><i data-icon="close"></i></button></div>
     <label class="field">Nome della ricetta<input id="recipe-name" required maxlength="40" autocomplete="off"></label>
-    <p class="hint">Vengono salvati livelli accesi, luce e pellicola. Il ritaglio resta fuori: la ricetta si adatta a qualsiasi foto.</p>
+    <p class="hint">Vengono salvati livelli accesi, luce, colore e pellicola. Ritaglio, zone e maschere restano fuori, perché appartengono a questa foto.</p>
     <button class="primary full" type="submit"><i data-icon="save"></i>Salva ricetta</button>
   </form>
 </dialog>
@@ -248,6 +310,9 @@
     <li>Tieni premuto sulla foto per rivedere l’originale; in <em>Confronto</em> trascina il divisore.</li>
     <li>Per i ritocchi fini trascina il <em>nome</em> del cursore: si muove quattro volte più piano. Oppure tocca il numero e scrivilo, o usa le frecce su e giù (con <kbd>Maiusc</kbd> a passi di dieci). Doppio clic sul nome per azzerare.</li>
     <li>Nella <em>Curva</em> tocca per aggiungere un punto e trascinalo; portalo fuori dal riquadro per toglierlo.</li>
+    <li>In <em>Zone</em> ritocchi solo una parte della foto. Il pennello resta della stessa grandezza sullo schermo: ingrandisci la foto per i dettagli. Con due dita sposti e ingrandisci anche mentre dipingi.</li>
+    <li>Ogni livello ha una <em>Maschera</em>: dipingi dove vuoi toglierlo, per esempio la condensa da un volto. Negli effetti che girano attorno a un punto, <em>Indica il soggetto</em> lo sceglie con un tocco.</li>
+    <li><em>Pagina</em> compone dittici, trittici, griglie e fogli di provini. Aggiungi uno sviluppo, apri un’altra foto, aggiungi anche quella: la raccolta resta finché non chiudi l’app.</li>
     <li>In <em>Ricette</em> salvi lo sviluppo corrente e lo ritrovi su ogni foto; il file delle ricette si porta da un dispositivo all’altro.</li>
   </ul>
   <label class="toggle">Ingrandisci la foto mentre muovo un cursore<input id="grow" type="checkbox" role="switch"></label>
@@ -258,6 +323,7 @@
     <div><dt><kbd>O</kbd> tenuto premuto</dt><dd>Mostra l’originale</dd></div>
     <div><dt><kbd>C</kbd></dt><dd>Confronto a tendina</dd></div>
     <div><dt><kbd>J</kbd></dt><dd>Segna luci bruciate e neri chiusi</dd></div>
+    <div><dt><kbd>,</kbd> <kbd>.</kbd> <kbd>X</kbd></dt><dd>Pennello più piccolo, più grande; dipinge o cancella</dd></div>
     <div><dt><kbd>F</kbd></dt><dd>Solo foto; con <kbd>Esc</kbd> tornano gli strumenti</dd></div>
     <div><dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Ingrandisci, riduci, adatta</dd></div>
   </dl>

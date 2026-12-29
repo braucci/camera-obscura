@@ -6,7 +6,7 @@
  * (vedi test/core.test.js), senza bisogno di un browser.
  */
 const Core = (() => {
-  const VERSION = "2.3.0";
+  const VERSION = "2.4.0";
 
   const clamp = (n, lo = 0, hi = 255) => (n < lo ? lo : n > hi ? hi : n);
   const smooth = t => t * t * (3 - 2 * t);
@@ -139,6 +139,31 @@ const Core = (() => {
     return Math.cos(a) + Math.sin(a) * Math.max(w / h, h / w);
   }
 
+  /* La stessa trasformazione come matrice affine [a, b, c, d, e, f], nella
+     convenzione del canvas: porta i pixel della sorgente sw × sh in quelli del
+     ritaglio w × h. Essendo invertibile, serve anche a sapere quale punto
+     della foto si trova sotto il dito. */
+  const times = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+  function matrix(sw, sh, crop, w, h) {
+    const d = geometry(sw, sh, crop), move = (x, y) => [1, 0, 0, 1, x, y], spin = a => [Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0], steps = [];
+    if (crop.angle || crop.flip) { // raddrizzamento e specchio attorno al centro del ritaglio
+      steps.push(move(w / 2, h / 2));
+      if (crop.angle) { const s = straightenScale(w, h, crop.angle); steps.push(spin(crop.angle * Math.PI / 180), [s, 0, 0, s, 0, 0]); }
+      if (crop.flip) steps.push([-1, 0, 0, 1, 0, 0]);
+      steps.push(move(-w / 2, -h / 2));
+    }
+    steps.push([w / d.w, 0, 0, h / d.h, 0, 0], move(-d.x, -d.y));
+    if (d.turn === 1) steps.push(move(sh, 0), [0, 1, -1, 0, 0, 0]);
+    if (d.turn === 2) steps.push(move(sw, sh), [-1, 0, 0, -1, 0, 0]);
+    if (d.turn === 3) steps.push(move(0, sw), [0, -1, 1, 0, 0, 0]);
+    return steps.reduce(times);
+  }
+  const project = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  function invert(m) {
+    const D = m[0] * m[3] - m[1] * m[2];
+    return [m[3] / D, -m[1] / D, -m[2] / D, m[0] / D, (m[2] * m[5] - m[3] * m[4]) / D, (m[1] * m[4] - m[0] * m[5]) / D];
+  }
+
   const FRAMES = [
     ["none", "Nessuna"], ["white", "Margine bianco"], ["rough", "Portanegativi limato"],
     ["135", "Striscia 35 mm"], ["120", "Medio formato"], ["instant", "Istantanea"]
@@ -187,11 +212,13 @@ const Core = (() => {
             frame: "none", edge: "RAUCCI 400", sign: false, signature: "Biagio Raucci", seed: 4117 },
     crop: { ratio: "original", zoom: 100, x: 50, y: 50, rotation: 0, angle: 0, flip: false },
     ascii: { palette: "color", set: "classic", cols: 175, light: false },
-    layers: [], lastSequence: 0
+    layers: [], lastSequence: 0,
+    zones: [], lastZone: 0,             // parti della foto con regolazioni proprie (zones.js)
+    aim: { focus: null, bright: null }  // soggetto e luce indicati a mano; null = stima automatica
   });
 
   return { VERSION, clamp, smooth, luma, rng, hash, curve, compile, applyLook, hasColour,
-           geometry, straightenScale, FRAMES, frameBox, layout, GRAIN_PROFILE, blank };
+           geometry, straightenScale, matrix, project, invert, FRAMES, frameBox, layout, GRAIN_PROFILE, blank };
 })();
 
 if (typeof module !== "undefined") module.exports = Core;

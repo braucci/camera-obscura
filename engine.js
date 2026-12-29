@@ -6,7 +6,8 @@
  * Anteprima ed esportazione passano dalla stessa funzione render():
  * cambia soltanto il lato lungo richiesto.
  *
- *   sorgente → ritaglio → sviluppo (develop.js) → livelli → finitura → cornice
+ *   sorgente → ritaglio → sviluppo (develop.js) → zone (zones.js) → livelli
+ *   → finitura → cornice
  */
 const Darkroom = (() => {
   const { clamp, smooth, luma, rng, hash } = Core;
@@ -76,18 +77,8 @@ const Darkroom = (() => {
   const layoutOf = (img, state, max = 0) => Core.layout(...sourceSize(img), state.crop, state.film.frame, max);
 
   function base(img, crop, w, h) {
-    const [sw, sh] = sourceSize(img), d = Core.geometry(sw, sh, crop), out = surface(w, h), g = ctx(out);
-    g.imageSmoothingQuality = "high";
-    if (crop.angle || crop.flip) { // raddrizzamento e specchio attorno al centro del ritaglio
-      g.translate(w / 2, h / 2);
-      if (crop.angle) { const s = Core.straightenScale(w, h, crop.angle); g.rotate(crop.angle * Math.PI / 180); g.scale(s, s); }
-      if (crop.flip) g.scale(-1, 1);
-      g.translate(-w / 2, -h / 2);
-    }
-    g.scale(w / d.w, h / d.h); g.translate(-d.x, -d.y);
-    if (d.turn === 1) { g.translate(d.sh, 0); g.rotate(Math.PI / 2); }
-    if (d.turn === 2) { g.translate(d.sw, d.sh); g.rotate(Math.PI); }
-    if (d.turn === 3) { g.translate(0, d.sw); g.rotate(-Math.PI / 2); }
+    const out = surface(w, h), g = ctx(out); g.imageSmoothingQuality = "high";
+    g.setTransform(...Core.matrix(...sourceSize(img), crop, w, h));
     g.drawImage(img, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0);
     return out;
   }
@@ -506,11 +497,13 @@ const Darkroom = (() => {
      sviluppata: ritoccando i toni o cambiando pellicola la composizione degli
      effetti non si sposta. Nei provini, senza ancora, si usa l'immagine stessa. */
   let anchor = null, anchored = { key: "", points: null };
-  function anchorsFor(img, crop) {
+  function anchorsFor(img, crop, aim = {}) {
     if (!serials.has(img)) serials.set(img, nextSerial++);
     const key = serials.get(img) + "|" + JSON.stringify(crop);
     if (anchored.key !== key) { const p = Core.layout(...sourceSize(img), crop, "none", 640), c = base(img, crop, p.iw, p.ih); anchored = { key, points: { focus: focusPoint(c), bright: brightPoint(c) } }; release(c); }
-    return anchored.points;
+    const [sw, sh] = sourceSize(img), p = Core.layout(sw, sh, crop, "none", 640), m = Core.matrix(sw, sh, crop, p.iw, p.ih), given = {};
+    for (const k of ["focus", "bright"]) if (aim[k]) { const [x, y] = Core.project(m, aim[k][0] * sw, aim[k][1] * sh); given[k] = [clamp(x / p.iw, 0.03, 0.97), clamp(y / p.ih, 0.03, 0.97)]; } // il punto indicato prevale sulla stima
+    return { ...anchored.points, ...given, given };
   }
 
   function dream(c, def, l) {
@@ -681,12 +674,12 @@ const Darkroom = (() => {
   function atmosphere(c, def, l) {
     if (def.scene) { dream(c, def, l); return; }
     const id = def.id, g = ctx(c), w = c.width, h = c.height, L = Math.max(w, h), u = Math.min(w, h), pick = picker(def, l);
-    const px = () => pick() * w, py = () => pick() * h;
+    const px = () => pick() * w, py = () => pick() * h, chosen = anchor ? anchor.given : {};
     if (id === "mist" || id === "steam") {
       const soft = blur(c, L * (id === "steam" ? 0.006 : 0.002)); mix(c, soft, id === "steam" ? 0.72 : 0.35); release(soft);
       for (let n = 0; n < 12; n++) spot(g, px(), py(), u * (0.14 + 0.62 * pick()), id === "steam" ? "207,204,192" : "195,209,211", 0.08 + 0.22 * pick());
     } else if (["glow", "flare", "backlight"].includes(id)) {
-      const x = w * (0.04 + pick() * 0.91), y = h * (0.04 + pick() * 0.63), color = pick() > 0.55 ? "255,185,104" : "255,151,87";
+      let x = w * (0.04 + pick() * 0.91), y = h * (0.04 + pick() * 0.63); if (chosen.bright) [x, y] = [chosen.bright[0] * w, chosen.bright[1] * h]; const color = pick() > 0.55 ? "255,185,104" : "255,151,87";
       g.save(); g.globalCompositeOperation = "screen";
       spot(g, x, y, L * (id === "backlight" ? 0.86 : 0.56), color, id === "backlight" ? 0.73 : 0.51);
       spot(g, x, y, L * (0.045 + pick() * 0.12), "255,224,175", id === "glow" ? 0.31 : 0.63);
@@ -720,7 +713,7 @@ const Darkroom = (() => {
       for (let j = 1; j <= steps; j++) { g.globalAlpha = id === "echo" ? 0.36 : 0.13; g.drawImage(src, dx * j / steps, dy * j / steps); }
       g.restore(); release(src);
     } else if (id === "focus") {
-      const soft = blur(c, L * (0.004 + 0.005 * pick())), s = ctx(soft), x = w * (0.3 + 0.4 * pick()), y = h * (0.32 + 0.36 * pick()), r = u * (0.13 + 0.14 * pick());
+      const soft = blur(c, L * (0.004 + 0.005 * pick())), s = ctx(soft), at = [w * (0.3 + 0.4 * pick()), h * (0.32 + 0.36 * pick())], [x, y] = chosen.focus ? [chosen.focus[0] * w, chosen.focus[1] * h] : at, r = u * (0.13 + 0.14 * pick());
       s.save(); s.globalCompositeOperation = "destination-out";
       const m = s.createRadialGradient(x, y, r, x, y, r + u * 0.34); m.addColorStop(0, "rgba(0,0,0,1)"); m.addColorStop(1, "rgba(0,0,0,0)");
       s.fillStyle = m; s.fillRect(0, 0, w, h); s.restore(); mix(c, soft); release(soft);
@@ -764,14 +757,15 @@ const Darkroom = (() => {
     if (fx.deep) denseGrain(c, fx.deep, fx.deepSize || 1, grainSeed(l), !!def.mono);
     if (fx.grain) grain(c, fx.grain, fx.grainSize || 1, def.mono ? 0 : (fx.chroma === undefined ? 0.5 : fx.chroma), grainSeed(l));
   }
+  let where = null; // foto e ritaglio in lavorazione: servono a collocare le maschere dei livelli
   const grainSeed = l => (l.variation ? l.seed >>> 0 : 725921);
 
   /* Applica un livello. Sotto il 100 % lavora su una copia e la fonde
      con l'immagine di partenza: l'intensità è una dissolvenza incrociata. */
   function apply(c, l, asciiSettings) {
-    const def = byId[l.id];
+    const def = byId[l.id], masked = where && l.mask && !Zones.isEmpty(l.mask);
     if (!def || !l.strength) return;
-    const dst = l.strength === 100 ? c : copy(c), id = l.id;
+    const dst = l.strength === 100 && !masked ? c : copy(c), id = l.id;
     if (def.kind === "ascii") ascii(dst, asciiSettings);
     else if (def.kind === "film") film(dst, def, l);
     else if (def.kind === "optic") atmosphere(dst, def, l);
@@ -781,6 +775,7 @@ const Darkroom = (() => {
       if (id === "street") grain(dst, 0.62, 1.5, 0, grainSeed(l));
       if (id === "paper") { grain(dst, 0.3, 1.2, 0.25, grainSeed(l)); vignette(dst, 0.26); }
     }
+    if (masked) cut(dst, l.mask, where.img, where.crop);
     if (dst !== c) { mix(c, dst, l.strength / 100); release(dst); }
   }
 
@@ -900,6 +895,93 @@ const Darkroom = (() => {
   }
 
   /* ------------------------------------------------------------------ */
+  /* Zone                                                                */
+  /* ------------------------------------------------------------------ */
+  const MASK_SIDE = 1000; // le maschere sono sfumate: bastano 1000 px, gli stessi in anteprima e nel file
+  const painted = new Map(); // pennellate già disegnate, per zona: a ogni fotogramma si aggiunge solo il tratto nuovo
+  const smoothRamp = (gr, reverse) => { for (let i = 0; i <= 12; i++) { const t = i / 12, a = t * t * (3 - 2 * t); gr.addColorStop(t, "rgba(0,0,0," + (reverse ? 1 - a : a).toFixed(4) + ")"); } return gr; };
+
+  function strokeOn(g, s, sw, sh) { // coordinate del canvas: pixel della foto originale
+    const L = Math.max(sw, sh), p = s.points; g.save(); g.lineCap = g.lineJoin = "round"; g.globalCompositeOperation = s.erase ? "destination-out" : "source-over";
+    const path = new Path2D(); path.moveTo(p[0] * sw, p[1] * sh);
+    if (p.length === 2) path.lineTo(p[0] * sw + 0.01, p[1] * sh);
+    else { // curva per i punti medi: il tratto non mostra gli spigoli del campionamento
+      for (let i = 2; i < p.length - 2; i += 2) path.quadraticCurveTo(p[i] * sw, p[i + 1] * sh, (p[i] + p[i + 2]) / 2 * sw, (p[i + 1] + p[i + 3]) / 2 * sh);
+      path.lineTo(p[p.length - 2] * sw, p[p.length - 1] * sh);
+    }
+    for (const [width, alpha] of Zones.brushProfile(s.soft, s.flow)) { g.strokeStyle = "rgba(0,0,0," + alpha + ")"; g.lineWidth = Math.max(0.5, s.size * L * width); g.stroke(path); }
+    g.restore();
+  }
+
+  /* Maschera di una zona nel ritaglio w × h: opaca dove la zona agisce. */
+  function maskOf(z, img, crop, w, h) {
+    const [sw, sh] = sourceSize(img), L = Math.max(sw, sh), k = Math.min(1, MASK_SIDE / Math.max(w, h)), W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k)), m = Core.matrix(sw, sh, crop, W, H);
+    if (!serials.has(img)) serials.set(img, nextSerial++);
+    // Le pennellate finite si conservano; l'ultima può essere ancora in corso e si ridisegna.
+    const slot = z.strokes.length ? z.strokes[0].k : -1, frame = serials.get(img) + "|" + W + "x" + H + "|" + JSON.stringify(crop) + Zones.shapeKey(z), names = z.strokes.map(Zones.strokeKey);
+    let kept = painted.get(slot), done = 0;
+    if (kept && kept.frame === frame && kept.names.length <= names.length && kept.names.every((n, i) => n === names[i])) done = kept.names.length; else kept = null;
+    const c = surface(W, H), g = ctx(c);
+    if (kept) g.drawImage(kept.canvas, 0, 0);
+    g.setTransform(...m);
+    if (!kept) {
+      if (z.kind === "linear") { g.fillStyle = smoothRamp(g.createLinearGradient(z.from[0] * sw, z.from[1] * sh, z.to[0] * sw, z.to[1] * sh), true); g.fillRect(-2 * sw, -2 * sh, 5 * sw, 5 * sh); }
+      if (z.kind === "radial") {
+        g.save(); g.translate(z.at[0] * sw, z.at[1] * sh); g.rotate(z.angle); g.scale(z.rx * L, z.ry * L);
+        g.fillStyle = smoothRamp(g.createRadialGradient(0, 0, Math.min(0.995, 1 - z.feather / 100), 0, 0, 1), true); g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
+      }
+    }
+    for (let i = done; i < z.strokes.length; i++) {
+      if (i === z.strokes.length - 1 && i > done) { // tutto tranne l'ultima pennellata
+        g.setTransform(1, 0, 0, 1, 0, 0); if (painted.has(slot)) release(painted.get(slot).canvas); painted.delete(slot);
+        painted.set(slot, { frame, names: names.slice(0, i), canvas: copy(c) }); g.setTransform(...m);
+        if (painted.size > 6) { const old = painted.keys().next().value; release(painted.get(old).canvas); painted.delete(old); }
+      }
+      strokeOn(g, z.strokes[i], sw, sh);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (z.similar) alike(c, z, img, crop, m);
+    if (z.invert) { g.globalCompositeOperation = "source-out"; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "source-over"; }
+    return c;
+  }
+
+  /* «Solo colori simili»: ogni punto della maschera pesa secondo la distanza
+     del suo colore dai riferimenti presi sotto il pennello. Un filtro guidato
+     dalla foto toglie poi i puntini e riporta il bordo sui contorni veri. */
+  let guide = { key: "", data: null };
+  function guideOf(img, crop, w, h) {
+    const key = serials.get(img) + "|" + w + "x" + h + "|" + JSON.stringify(crop);
+    if (guide.key !== key) {
+      const n = w * h, b = base(img, crop, w, h), soft = blur(b, Math.max(w, h) * 0.0012), d = ctx(soft).getImageData(0, 0, w, h).data, o = new Float32Array(3 * n), Y = new Float32Array(n); release(b); release(soft);
+      for (let i = 0; i < n; i++) { const q = Zones.opponent(d[4 * i], d[4 * i + 1], d[4 * i + 2]); o[3 * i] = q[0]; o[3 * i + 1] = q[1]; o[3 * i + 2] = q[2]; Y[i] = luma(d[4 * i], d[4 * i + 1], d[4 * i + 2]) / 255; }
+      guide = { key, data: o, Y };
+    }
+    return guide;
+  }
+  function alike(c, z, img, crop, m) {
+    const w = c.width, h = c.height, n = w * h, [sw, sh] = sourceSize(img), { data: o, Y } = guideOf(img, crop, w, h), samples = [];
+    for (const [x, y] of Zones.probes(z, sw, sh)) { const [a, b] = Core.project(m, x * sw, y * sh), u = Math.floor(a), v = Math.floor(b); if (u >= 0 && v >= 0 && u < w && v < h) { const i = 3 * (v * w + u); samples.push([o[i], o[i + 1], o[i + 2]]); } }
+    if (!samples.length) return;
+    const refs = Zones.references(samples, z.similar, z.kind === "brush" ? 0.07 : 0.2), T = Zones.threshold(z.similar), lo = T * 0.6, span = T * 0.8, g = ctx(c), im = g.getImageData(0, 0, w, h), d = im.data, p = new Float32Array(n);
+    for (let i = 0; i < n; i++) if (d[4 * i + 3]) {
+      let best = 1e9; for (const r of refs) { const a = o[3 * i] - r[0], b = o[3 * i + 1] - r[1], e = o[3 * i + 2] - r[2], q = a * a + b * b + e * e; if (q < best) best = q; }
+      p[i] = 1 - smooth(clamp((Math.sqrt(best) - lo) / span, 0, 1));
+    }
+    const [a, b] = Develop.guided(Y, p, w, h, Math.max(2, Math.round(Math.max(w, h) * 0.004)), 0.0004);
+    for (let i = 0; i < n; i++) d[4 * i + 3] *= clamp((a[i] * Y[i] + b[i] - 0.05) / 0.9, 0, 1);
+    g.putImageData(im, 0, 0);
+  }
+
+  // Ritaglia un'immagine sulla zona: fuori diventa trasparente.
+  function cut(c, z, img, crop) {
+    const m = maskOf(z, img, crop, c.width, c.height), g = ctx(c); g.save(); g.globalCompositeOperation = "destination-in"; g.imageSmoothingQuality = "high"; g.drawImage(m, 0, 0, c.width, c.height); g.restore(); release(m);
+  }
+  function retouch(c, zones, img, crop) {
+    for (const z of zones) { const t = copy(c); adjust(t, { ...neutral, ...z.adjust }); cut(t, z, img, crop); mix(c, t); release(t); }
+  }
+  const neutral = Develop.blank();
+
+  /* ------------------------------------------------------------------ */
   /* Resa completa                                                       */
   /* ------------------------------------------------------------------ */
   let cache = { key: "", canvas: null }, serials = new WeakMap(), nextSerial = 1;
@@ -914,8 +996,19 @@ const Darkroom = (() => {
 
   /* Lo sviluppo è la parte più costosa: in anteprima si conserva, così
      cursori di livelli e pellicola ripartono da un'immagine già pronta. */
-  let ready = { key: "", canvas: null };
+  let ready = { key: "", canvas: null }, local = { key: "", canvas: null };
+  /* Le zone partono dallo sviluppo generale. Anche il loro risultato si
+     conserva: muovendo il cursore di una zona non si rifà tutto il resto. */
   function developed(img, state, w, h) {
+    const zones = (state.zones || []).filter(Zones.isActive);
+    if (!zones.length) return general(img, state, w, h);
+    if (w * h > 6e6) { const c = general(img, state, w, h); retouch(c, zones, img, state.crop); return c; }
+    if (!serials.has(img)) serials.set(img, nextSerial++);
+    const key = serials.get(img) + "|" + w + "x" + h + "|" + JSON.stringify([state.crop, state.light]) + zones.map(Zones.key).join("/");
+    if (local.key !== key) { const c = general(img, state, w, h); retouch(c, zones, img, state.crop); if (local.canvas) release(local.canvas); local = { key, canvas: c }; }
+    return copy(local.canvas);
+  }
+  function general(img, state, w, h) {
     const m = state.light;
     if (!Develop.active(m) && !m.sharp && !m.noise && !m.blur) return croppedSource(img, state.crop, w, h);
     if (w * h > 6e6) { const c = croppedSource(img, state.crop, w, h); adjust(c, m); return c; }
@@ -944,8 +1037,9 @@ const Darkroom = (() => {
     const lay = layoutOf(img, state, max);
     if (original) return mount(croppedSource(img, state.crop, lay.iw, lay.ih), state.film, lay, true);
     const c = developed(img, state, lay.iw, lay.ih);
-    if (state.layers.some(l => l.enabled !== false && byId[l.id] && byId[l.id].scene)) anchor = anchorsFor(img, state.crop);
-    try { for (const l of state.layers) if (l.enabled !== false) apply(c, l, l.ascii || state.ascii); } finally { anchor = null; }
+    if (state.layers.some(l => l.enabled !== false && byId[l.id] && (byId[l.id].scene || byId[l.id].aim))) anchor = anchorsFor(img, state.crop, state.aim);
+    where = { img, crop: state.crop };
+    try { for (const l of state.layers) if (l.enabled !== false) apply(c, l, l.ascii || state.ascii); } finally { anchor = where = null; }
     finish(c, state);
     return mount(c, state.film, lay);
   }
@@ -954,6 +1048,29 @@ const Darkroom = (() => {
   const dimensions = (img, state, max = 0) => { const l = layoutOf(img, state, max); return [l.W, l.H]; };
   // Dimensioni della sola area ritagliata della sorgente.
   const cropSize = (img, crop) => { const d = Core.geometry(...sourceSize(img), crop); return [Math.round(d.w), Math.round(d.h)]; };
+
+  /* Fra stampa e foto: (u, v) sono frazioni della stampa finita, cornice
+     compresa; (x, y) frazioni della foto originale. */
+  function toSource(img, state, u, v) {
+    const [sw, sh] = sourceSize(img), p = layoutOf(img, state), [x, y] = Core.project(Core.invert(Core.matrix(sw, sh, state.crop, p.iw, p.ih)), u * p.W - p.x, v * p.H - p.y);
+    return [x / sw, y / sh];
+  }
+  function toPrint(img, state, x, y) {
+    const [sw, sh] = sourceSize(img), p = layoutOf(img, state), [a, b] = Core.project(Core.matrix(sw, sh, state.crop, p.iw, p.ih), x * sw, y * sh);
+    return [(a + p.x) / p.W, (b + p.y) / p.H];
+  }
+  // Riquadro dell'immagine dentro la stampa: [x, y, larghezza, altezza] in frazioni.
+  const imageBox = (img, state) => { const p = layoutOf(img, state); return [p.x / p.W, p.y / p.H, p.iw / p.W, p.ih / p.H]; };
+  // Soggetto e luce più forte in frazioni della stampa, indicati a mano o stimati.
+  function aims(img, state) {
+    const a = anchorsFor(img, state.crop, state.aim), [x, y, w, h] = imageBox(img, state), out = {};
+    for (const k of ["focus", "bright"]) out[k] = [x + a[k][0] * w, y + a[k][1] * h]; return out;
+  }
+  // La zona come velo rosso, da mostrare sopra la foto.
+  function veil(shape, img, state, max) {
+    const p = Core.layout(...sourceSize(img), state.crop, "none", max), m = maskOf(shape, img, state.crop, p.iw, p.ih), g = ctx(m);
+    g.globalCompositeOperation = "source-in"; g.fillStyle = "rgb(226,65,46)"; g.fillRect(0, 0, m.width, m.height); g.globalCompositeOperation = "source-over"; return m;
+  }
 
   /* Colore medio attorno a un punto della stampa (frazioni u, v), prima di
      livelli e finitura. Con «light» il campione è già sviluppato. */
@@ -975,5 +1092,5 @@ const Darkroom = (() => {
     } });
   }
 
-  return { catalog, byId, sample, auto, warn, blank: Core.blank, surface, ctx, release, dimensions, cropSize, focusPoint, brightPoint, apply, render };
+  return { catalog, byId, sample, auto, warn, sourceSize, toSource, toPrint, imageBox, aims, veil, blank: Core.blank, surface, ctx, release, dimensions, cropSize, perforations, focusPoint, brightPoint, apply, render };
 })();

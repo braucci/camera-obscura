@@ -2,7 +2,7 @@
 
 Atelier fotografico di Biagio Raucci. Una camera oscura nel browser: si apre una fotografia, la si sviluppa come su pellicola e la si esporta. Tutti i calcoli avvengono sul dispositivo; nessuna immagine lascia il computer, il tablet o il telefono.
 
-Versione 2.3.0 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
+Versione 2.4.0 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
 
 ## Avvio
 
@@ -16,7 +16,7 @@ Non servono compilazione, librerie esterne, credenziali o un server applicativo.
 2. Nel pannello **Provini** tocca un fotogramma: il trattamento diventa un livello e il provino viene cerchiato a matita rossa. Un secondo tocco lo spegne. Ogni provino mostra l’effetto sulla foto caricata; sotto i provini resta il cursore d’intensità dell’ultimo livello acceso.
 3. In **Livelli** regoli intensità e ordine; la casella accende o spegne il livello senza perderne le regolazioni, il cestino lo elimina. Per gli effetti con parti casuali, **Variabilità** e **Nuova variante** cambiano la disposizione.
 4. **Luce** e **Colore** sviluppano la foto (vedi sotto). **Pellicola** aggiunge la resa dell’emulsione a tutto lo sviluppo: grana, alonatura, diffusione, dissolvenza, infiltrazioni di luce, polvere, vignettatura, cornice e firma.
-5. **Formato** ritaglia, raddrizza, ruota e specchia.
+5. **Zone** ritocca solo una parte della foto; **Taglio** ritaglia, raddrizza, ruota e specchia.
 6. **Solo foto** (tasto F) toglie ogni comando e riempie lo schermo. Sul telefono una foto orizzontale viene girata: basta ruotare il telefono. Doppio tocco o due dita per ingrandire un dettaglio.
 7. **Confronto** affianca originale e sviluppo con un divisore da trascinare; tenendo premuto sulla foto ricompare l’originale.
 8. **Esporta** salva in JPEG, PNG o WebP, alla risoluzione nativa del ritaglio o con un lato lungo a scelta.
@@ -41,6 +41,33 @@ Il pannello **Luce** si apre con l’istogramma, il pulsante **Automatico** (una
 **Alte luci e Ombre** recuperano le zone chiare e scure senza appiattirne il dettaglio; **Bianchi e Neri** spostano gli estremi della scala. Di solito si regolano prima gli estremi, poi le zone intermedie.
 
 Ogni cursore ha tre gradi di finezza: la manopola; il nome, che trascinato la muove quattro volte più piano; il numero, che si può scrivere o spostare con le frecce (con Maiusc a passi di dieci). Doppio clic sul nome per azzerare.
+
+## Zone, maschere e soggetto
+
+Una **zona** è una parte della foto con regolazioni sue: esposizione, contrasto, luci, ombre, temperatura, tinta, saturazione, chiarezza, foschia, nitidezza e sfocatura. Serve a scurire un cielo, schiarire un volto, sfocare lo sfondo.
+
+- **Pennello**: si dipinge sulla foto. Sullo schermo resta della stessa grandezza, quindi ingrandendo la foto diventa più fine.
+- **Sfumatura**: effetto pieno a un estremo, nullo all’altro. Si trascinano gli estremi; trascinando sul vuoto se ne traccia una nuova.
+- **Ellisse**: con bordo sfumato, inclinabile. *Inverti* la fa agire all’esterno.
+
+Sfumature ed ellissi si completano a pennello, aggiungendo o cancellando. *Solo colori simili* limita la zona ai toni che stanno sotto il pennello, o sotto il lato pieno della sfumatura: il cielo si scurisce e i rami no. La *Tolleranza* decide quanto simili.
+
+Le zone sono agganciate alla foto: se poi si ritaglia o si raddrizza, restano sul loro soggetto. Per spostarsi mentre si dipinge si usano due dita, oppure la barra spaziatrice con il mouse.
+
+Ogni livello ha una **Maschera**, con gli stessi attrezzi: si dipinge dove il trattamento deve sparire, per esempio la condensa davanti a un volto.
+
+Negli effetti che ruotano attorno a un punto (Vetrina appannata, Spiraglio, Fuoco selettivo, Flare d’epoca e altri undici) il pulsante a mirino permette di **indicare il soggetto** o la sorgente di luce; *Automatico* torna alla stima dell’app.
+
+## Una pagina con più foto
+
+**Pagina**, nella barra in alto o dentro *Esporta* sul telefono, compone più foto in un solo foglio.
+
+1. Si aggiunge lo sviluppo attuale, si torna alla foto, se ne apre un’altra e si aggiunge anche quella. Dal dispositivo se ne possono prendere molte insieme.
+2. Si sceglie la disposizione: affiancate (dittico, trittico), in colonna, una grande e le altre, griglia, foglio di provini su strisce 35 mm, dove le foto migliori si cerchiano a matita.
+3. Si regolano formato, margini, fondo, didascalie, titolo e firma.
+4. Si salva in **PDF** alla misura esatta di stampa, in JPEG o in PNG.
+
+I formati di carta sono composti a 300 punti per pollice (A3 a 293). *Su misura delle foto* serve per il web: la pagina prende la forma del contenuto. La raccolta resta finché l’app è aperta, poi si svuota.
 
 ## I trattamenti
 

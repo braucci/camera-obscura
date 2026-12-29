@@ -28,6 +28,12 @@
  *   variable  true se l'effetto ha parti casuali governate da un seme
  */
 const Looks = (() => {
+  /* Trattamenti che ruotano attorno a un punto della foto: il soggetto da
+     lasciare libero o la sorgente di luce. L'app permette di indicarlo. */
+  const AIM = {
+    focus: ["chase", "wingbeat", "wings", "reeds", "flight", "flock", "condensation", "shopwindow", "peephole", "snowfall", "focus"],
+    bright: ["oldflare", "glow", "flare", "backlight"]
+  };
   const GROUPS = ["Colore", "Scadute", "Anni ’50", "B/N", "Onirico", "Astratto", "Materia", "Luce", "ASCII"];
 
   /* Trattamenti della prima versione. «ref» è la posizione nel catalogo
@@ -204,11 +210,12 @@ const Looks = (() => {
   /* Ordine di presentazione: prima le pellicole nuove, poi i trattamenti
      storici, dentro ciascuna famiglia. */
   const catalog = [...FILM, ...LEGACY].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));
+  for (const point in AIM) for (const p of catalog) if (AIM[point].includes(p.id)) p.aim = point;
   const byId = Object.fromEntries(catalog.map(p => [p.id, p]));
   // Trattamenti che producono un'immagine monocromatica: la grana finale si adegua.
   const isMono = id => !!byId[id] && (!!byId[id].mono && byId[id].id !== "redscale" || ["silver", "street", "moon"].includes(id));
 
-  return { GROUPS, catalog, byId, isMono };
+  return { GROUPS, AIM, catalog, byId, isMono };
 })();
 
 if (typeof module !== "undefined") module.exports = Looks;
