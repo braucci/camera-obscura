@@ -2,7 +2,7 @@
 
 Atelier fotografico di Biagio Raucci. Una camera oscura nel browser: si apre una fotografia, la si sviluppa come su pellicola e la si esporta. Tutti i calcoli avvengono sul dispositivo; nessuna immagine lascia il computer, il tablet o il telefono.
 
-Versione 2.4.0 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
+Versione 2.5.0 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
 
 ## Avvio
 
@@ -56,7 +56,7 @@ Le zone sono agganciate alla foto: se poi si ritaglia o si raddrizza, restano su
 
 Ogni livello ha una **Maschera**, con gli stessi attrezzi: si dipinge dove il trattamento deve sparire, per esempio la condensa davanti a un volto.
 
-Negli effetti che ruotano attorno a un punto (Vetrina appannata, Spiraglio, Fuoco selettivo, Flare d’epoca e altri undici) il pulsante a mirino permette di **indicare il soggetto** o la sorgente di luce; *Automatico* torna alla stima dell’app.
+Negli effetti che ruotano attorno a un punto (Vetrina appannata, Condensa fitta, Piano basculante, Flare d’epoca e altri diciotto) il pulsante a mirino permette di **indicare il soggetto** o la sorgente di luce; *Automatico* torna alla stima dell’app.
 
 ## Una pagina con più foto
 
@@ -76,10 +76,12 @@ I formati di carta sono composti a 300 punti per pollice (A3 a 293). *Su misura 
 | Colore | Negativo gentile, Pastello d’agosto, Invertibile satura, Tungsteno notturno, Cinema sbiadito, Istantanea, Sviluppo incrociato, Salto di sbianca, Scala rossa, Ambra e petrolio, Rosso urbano, Ora blu, Colore velato |
 | Scadute | Scaduta nel 1998, Dimenticata in soffitta, Rullino ritrovato, Diapositiva virata, Rivelatore esausto |
 | Anni ’50 | Invertibile ’52, Invertibile scaduta, Verde bottiglia, Ombrello rosso, Neve e mattoni, Insegna al neon, Vetrina appannata, Riflesso di vetrina, Spiraglio, Flare d’epoca, Nevicata |
+| Pioggia | Gocce sul parabrezza, Condensa fitta, Tergicristallo, Fanali nella pioggia, Parabrezza d’inverno, Colore bagnato, Vetro fumé |
+| Lastra | Lastra turchese, Lastra nel gelo, Cielo color tè, Cielo di brace, Muro rosso, Tela dorata, Ombrellone, Emulsione sollevata, Selciato bagnato, Rosa e inchiostro, Lastra graffiata, Macchie d’umidità, Trama di tela, Setole |
 | B/N | Lastra lenta, Tirata a 3200, Ortocromatica, Infrarosso, Viraggio seppia, Viraggio al selenio, Cianotipia, Stampa lith, Carta baritata, Grana di strada, Silver Silence |
-| Onirico | Cielo e piuma, Crepuscolo cipria, Laguna, Ultima luce, Inseguimento, Battito d’ali, Quinte sfocate, Canneto, Ombra in volo, Stormo, Velo rosso, Specchio d’acqua |
-| Astratto | Solarizzazione, Infrarosso a colori, Doppia esposizione, Foro stenopeico, Lente di plastica, Velo di diffusione, Frange cromatiche, Mosso pittorico |
-| Materia | Grana densa, Polvere e graffi, Vetro bagnato, Nebbia, Vetro appannato, Riflessi sovrapposti, Stampa materica, Fuoco selettivo |
+| Onirico | Cielo e piuma, Crepuscolo cipria, Laguna, Ultima luce, Inseguimento, Battito d’ali, Quinte sfocate, Canneto, Ombra in volo, Stormo, Velo rosso, Specchio d’acqua, Pulviscolo, Fumo, Nuvole di passaggio, Gabbiani, Nevischio |
+| Astratto | Pittura a olio, Solarizzazione, Infrarosso a colori, Doppia esposizione, Foro stenopeico, Lente di plastica, Velo di diffusione, Frange cromatiche, Mosso pittorico |
+| Materia | Piano basculante, Grana densa, Polvere e graffi, Vetro bagnato, Nebbia, Vetro appannato, Riflessi sovrapposti, Stampa materica, Fuoco selettivo |
 | Luce | Infiltrazione di luce, Alone rosso, Luci calde, Flare ottico, Bokeh notturno, Luce caravaggesca, Controluce |
 | ASCII | Stampa ASCII |
 
@@ -89,9 +91,17 @@ Un omaggio alla prima fotografia di strada a colori, quella delle diapositive de
 
 Un buon punto di partenza: *Vetrina appannata* con *Invertibile ’52*, *Spiraglio* con *Ombrello rosso*, *Nevicata* con *Neve e mattoni*, *Flare d’epoca* con *Invertibile scaduta*.
 
+### Le famiglie Pioggia e Lastra
+
+**Pioggia** guarda la scena attraverso un vetro bagnato. L’acqua è calcolata come una lente: nelle gocce la scena si capovolge, la condensa scompone le luci in migliaia di punti, il tergicristallo lascia strappi e un bordo netto. Quattro pellicole ne completano il colore.
+
+**Lastra** lavora sul supporto: graffi a ciuffi, macchie d’umidità, bordi consumati, emulsione che si solleva, trama di tela, segni di pennello. Le ultime quattro voci danno la sola superficie, senza toccare i colori, e si possono aggiungere a qualsiasi sviluppo.
+
+Un buon punto di partenza: *Condensa fitta* con *Fanali nella pioggia*, *Gocce sul parabrezza* con *Parabrezza d’inverno*, *Tergicristallo* con *Colore bagnato*, *Piano basculante* con *Lastra nel gelo*, *Fumo* con *Tela dorata*. Sono già pronte in **Ricette**.
+
 ### La famiglia Onirico
 
-Quattro pellicole (azzurri petrolio, bianchi crema, rossi che restano accesi, grana viva anche nei neri) e otto effetti che accadono davanti all’obiettivo: mossi, forme fuori fuoco in primo piano, ombre e uccelli in volo, luce rossa, acqua. Gli effetti di scena si inseriscono da soli sotto le pellicole già accese, così la grana resta in superficie; l’ordine si può sempre cambiare in **Livelli**. L’app cerca da sé il soggetto e lo lascia leggibile: se sceglie male, **Nuova variante** cambia la disposizione.
+Quattro pellicole (azzurri petrolio, bianchi crema, rossi che restano accesi, grana viva anche nei neri) e tredici effetti che accadono davanti all’obiettivo: mossi, forme fuori fuoco in primo piano, ombre e uccelli in volo, luce rossa, acqua, fumo, nuvole, nevischio, pulviscolo. Gli effetti di scena si inseriscono da soli sotto le pellicole già accese, così la grana resta in superficie; l’ordine si può sempre cambiare in **Livelli**. L’app cerca da sé il soggetto e lo lascia leggibile: se sceglie male, **Nuova variante** cambia la disposizione.
 
 Un buon punto di partenza: *Inseguimento* con *Cielo e piuma*, *Quinte sfocate* con *Ultima luce*, *Specchio d’acqua* con *Laguna*.
 
@@ -99,7 +109,7 @@ Le pellicole sono interpretazioni di famiglie di emulsioni e di processi, non ri
 
 ## Ricette
 
-La famiglia **Ricette**, nel pannello Provini, raccoglie le tue ricette e tre proposte estratte a caso fra trentotto famiglie. **Salva sviluppo** conserva livelli, luce e pellicola con un nome; la ricetta resta nel browser e si applica a qualsiasi foto. Le frecce accanto esportano e importano le ricette in un file `camera-obscura-ricette.json`, utile per portarle dal Mac all’iPad.
+La famiglia **Ricette**, nel pannello Provini, raccoglie le tue ricette, tre proposte estratte a caso fra trentotto famiglie e quindici **ricette pronte**, sempre uguali: Semaforo rosso, Parabrezza, Telone bagnato, Vetrina dipinta, Lampo dal finestrino, Passo sotto la pioggia, Ombrello a fiori, Rami e brace, Mollette al sole, Lungomare, Gabbiani e nevischio, Sotto l’ombrellone, Fumo d’oro, Il viaggiatore, Torre nel gelo. **Salva sviluppo** conserva livelli, luce e pellicola con un nome; la ricetta resta nel browser e si applica a qualsiasi foto. Le frecce accanto esportano e importano le ricette in un file `camera-obscura-ricette.json`, utile per portarle dal Mac all’iPad.
 
 ## Cornici e firma
 

@@ -59,6 +59,6 @@ test("dati guasti tornano validi, dati buoni restano identici", () => {
   assert.equal(Zones.clean(null), null); assert.equal(Zones.clean({ kind: "<b>" }), null); const bad = Zones.clean({ kind: "linear", from: "x", to: [9, NaN], strokes: [null, { points: [1] }, { points: [0, "a"] }], similar: 900, adjust: { exposure: 1e9, foo: 1 } }); assert.deepEqual(bad.from, [0.5, 0.05]); assert.equal(bad.to[0], 3); assert.equal(bad.strokes.length, 0); assert.equal(bad.similar, 100); assert.equal(bad.adjust.exposure, 300); assert.ok(!("foo" in bad.adjust));
 });
 
-test("i trattamenti con un punto da indicare esistono nel catalogo", () => { for (const k in Looks.AIM) for (const id of Looks.AIM[k]) assert.equal(Looks.byId[id] && Looks.byId[id].aim, k, id); assert.ok(Looks.catalog.filter(p => p.scene && !p.aim).every(p => ["redveil", "stillwater"].includes(p.id))); });
+test("i trattamenti con un punto da indicare esistono nel catalogo", () => { for (const k in Looks.AIM) for (const id of Looks.AIM[k]) assert.equal(Looks.byId[id] && Looks.byId[id].aim, k, id); assert.ok(Looks.catalog.filter(p => p.scene && !p.aim).every(p => ["redveil", "stillwater", "wiper", "orbs"].includes(p.id))); });
 
 console.log("\n" + passed + " prove superate — zone");

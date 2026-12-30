@@ -1,13 +1,16 @@
 "use strict";
 /*
  * Camera Obscura — recipes.js
- * Ricette casuali. Ogni famiglia fissa un ordine ottico deliberato dei
+ * Ricette casuali e ricette pronte. Ogni famiglia casuale fissa un ordine ottico deliberato dei
  * livelli e gli intervalli entro cui intensità e regolazioni restano
  * leggibili; l'estrazione sceglie un punto dentro quegli intervalli.
  *
  *   layers  [id, minimo, massimo] dell'intensità
  *   light   regolazioni di «Luce»       [minimo, massimo]
  *   film    regolazioni di «Pellicola»  [minimo, massimo], oppure frame
+ *
+ * Le ricette pronte (ready) hanno invece intensità e seme fissi: danno sempre
+ * lo stesso risultato e si trovano in coda a quelle estratte.
  */
 const Recipes = (() => {
   const families = [
@@ -54,6 +57,25 @@ const Recipes = (() => {
     { name: "Bagno di lith", layers: [["lith", 100, 100], ["dust", 10, 30]], light: { shadow: [0, 12] }, film: { fade: [0, 12] } }
   ];
 
+  const fixed = [
+    // Vetro bagnato, lastre graffiate, aria: [id, intensità]
+    { name: "Semaforo rosso", seed: 4127, layers: [["beads", 100], ["taillights", 96]], light: { exposure: 24, shadow: 18, vibrance: 16 } },
+    { name: "Parabrezza", seed: 62638, layers: [["drops", 100], ["windshield", 96]], light: { white: 10 } },
+    { name: "Telone bagnato", seed: 909, layers: [["wiper", 100], ["wetpaint", 96]], light: { contrast: 10 } },
+    { name: "Vetrina dipinta", seed: 31, layers: [["beads", 72], ["oil", 90], ["wetpaint", 92]], light: { vibrance: 22 } },
+    { name: "Lampo dal finestrino", seed: 5150, layers: [["wiper", 100], ["smokedglass", 96]], light: { exposure: 24 } },
+    { name: "Passo sotto la pioggia", seed: 1812, layers: [["chase", 100], ["cobbles", 96]], light: { shadow: 12 } },
+    { name: "Ombrello a fiori", seed: 277, layers: [["chase", 88], ["blister", 96]], light: { vibrance: 14 } },
+    { name: "Rami e brace", seed: 713, layers: [["orbs", 96], ["ember", 96]], light: { contrast: 12 } },
+    { name: "Mollette al sole", seed: 88, layers: [["redwall", 98]], light: { contrast: 8, clarity: 22 } },
+    { name: "Lungomare", seed: 2049, layers: [["oil", 80], ["turquoise", 96]], light: { contrast: 10 } },
+    { name: "Gabbiani e nevischio", seed: 1204, layers: [["gulls", 98], ["sleet", 94], ["teasky", 95]], light: { exposure: 20 } },
+    { name: "Sotto l’ombrellone", seed: 640, layers: [["wingbeat", 100], ["parasol", 96]], light: { contrast: 10 } },
+    { name: "Fumo d’oro", seed: 366, layers: [["smoke", 94], ["goldcanvas", 96]], light: { contrast: 16 } },
+    { name: "Il viaggiatore", seed: 1931, layers: [["clouds", 95], ["gulls", 80], ["roseink", 95]], light: { contrast: 12 } },
+    { name: "Torre nel gelo", seed: 1907, layers: [["tilt", 100], ["frostplate", 96]], light: { clarity: 16 } }
+  ];
+
   function between(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); }
 
   function draw(count = 3) {
@@ -70,7 +92,12 @@ const Recipes = (() => {
     }
     return out;
   }
-  return { families, draw };
+  // Ricette pronte, costruite a ogni chiamata: chi le applica può modificarle.
+  const ready = () => fixed.map(f => {
+    const { light, film, ascii } = Core.blank(); Object.assign(light, f.light); film.seed = f.seed;
+    return { name: f.name, light, film, ascii, layers: f.layers.map(([id, strength], i) => ({ id, strength, variation: 70, seed: f.seed + i * 7919 })) };
+  });
+  return { families, draw, ready };
 })();
 
 if (typeof module !== "undefined") module.exports = Recipes;

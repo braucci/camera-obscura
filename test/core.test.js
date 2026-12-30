@@ -71,6 +71,11 @@ test("le ricette citano solo trattamenti e regolazioni esistenti", () => {
   }
 });
 
+test("le ricette pronte sono valide, distinte e sempre uguali", () => {
+  const list = Recipes.ready(), blank = Core.blank(), names = [...list, ...Recipes.families].map(r => r.name); assert.equal(new Set(names).size, names.length, "nomi ripetuti"); assert.deepEqual(list, Recipes.ready());
+  for (const r of list) { let film = false; for (const l of r.layers) { assert.ok(Looks.byId[l.id], r.name + ": " + l.id); assert.ok(l.strength > 0 && l.strength <= 100); if (Looks.byId[l.id].scene) assert.ok(!film, r.name + ": l'effetto di scena va sotto la pellicola"); else film = true; } assert.deepEqual(Object.keys(r.light), Object.keys(blank.light)); }
+});
+
 test("il ritaglio rispetta proporzioni, rotazione e limiti della sorgente", () => {
   const crop = Core.blank().crop;
   let d = Core.geometry(6000, 4000, crop); assert.deepEqual([d.w, d.h, d.x, d.y], [6000, 4000, 0, 0]);

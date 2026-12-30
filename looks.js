@@ -22,6 +22,10 @@
  *             bloom, soft, edgeBlur, fringe, mottle, mottleColor, leak,
  *             dust, vignette, detail, deep, deepSize (grana densa, viva
  *             anche nelle ombre)  (valori 0…1 circa)
+ *             materia della lastra: oil (pittura), stain con stainTone
+ *             { light, dark, worn }, peel, weave, brush, scrape con
+ *             scrapeDark (quota di graffi scuri), wash (tinte ampie dai
+ *             bordi: [x, y, raggio, colore, forza, fusione])
  *   strength  intensità predefinita del livello, in percentuale
  *   scene     true se l'effetto avviene davanti all'obiettivo: il livello si
  *             inserisce sotto le pellicole, così la grana resta in superficie
@@ -31,10 +35,11 @@ const Looks = (() => {
   /* Trattamenti che ruotano attorno a un punto della foto: il soggetto da
      lasciare libero o la sorgente di luce. L'app permette di indicarlo. */
   const AIM = {
-    focus: ["chase", "wingbeat", "wings", "reeds", "flight", "flock", "condensation", "shopwindow", "peephole", "snowfall", "focus"],
+    focus: ["chase", "wingbeat", "wings", "reeds", "flight", "flock", "condensation", "shopwindow", "peephole", "snowfall", "focus",
+      "beads", "drops", "smoke", "clouds", "gulls", "sleet", "tilt"],
     bright: ["oldflare", "glow", "flare", "backlight"]
   };
-  const GROUPS = ["Colore", "Scadute", "Anni ’50", "B/N", "Onirico", "Astratto", "Materia", "Luce", "ASCII"];
+  const GROUPS = ["Colore", "Scadute", "Anni ’50", "Pioggia", "Lastra", "B/N", "Onirico", "Astratto", "Materia", "Luce", "ASCII"];
 
   /* Trattamenti della prima versione. «ref» è la posizione nel catalogo
      originale: fissa la disposizione di riferimento degli effetti casuali,
@@ -140,6 +145,68 @@ const Looks = (() => {
     { id: "oldflare", name: "Flare d’epoca", group: "Anni ’50", strength: 85, variable: true, kind: "optic", scene: true, note: "Lente non trattata: velo, raggi e anello iridato dalla luce più forte" },
     { id: "snowfall", name: "Nevicata", group: "Anni ’50", strength: 95, variable: true, kind: "optic", scene: true, note: "Fiocchi su tre piani, i più vicini larghi e fuori fuoco" },
 
+    /* ---------- Pioggia: la città dietro un vetro bagnato ---------- */
+    { id: "drops", name: "Gocce sul parabrezza", group: "Pioggia", strength: 100, variable: true, kind: "optic", scene: true, note: "In ogni goccia la scena si capovolge: scura in alto, chiara in basso" },
+    { id: "beads", name: "Condensa fitta", group: "Pioggia", strength: 100, variable: true, kind: "optic", scene: true, note: "Migliaia di goccioline in rilievo, rotte da colature e passate" },
+    { id: "wiper", name: "Tergicristallo", group: "Pioggia", strength: 100, variable: true, kind: "optic", scene: true, note: "Acqua tirata ad arco: strappi, striature e il bordo netto della spazzola" },
+    { id: "taillights", name: "Fanali nella pioggia", group: "Pioggia", strength: 95, variable: true, note: "Bruni e oliva profondi; soltanto i rossi restano accesi",
+      develop: { mix: { h: [4, -8, -12, 0, 0, 0, 0, 10], s: [46, 4, -10, -38, -40, -34, -50, 10], l: [0, -10, -8, -18, -14, -16, -10, -6] } },
+      curve: [[0, .015], [.12, .1], [.3, .23], [.5, .39], [.72, .57], [.88, .71], [1, .84]], r: [[0, .03], [.12, .17], [.3, .34], [.5, .53], [.72, .75], [1, 1]], g: [[0, .012], [.12, .105], [.3, .285], [.5, .49], [.72, .715], [1, .96]], b: [[0, .02], [.12, .11], [.3, .22], [.5, .36], [.72, .53], [1, .78]],
+      fx: { detail: .3, stain: .34, stainTone: { light: "150,128,88", dark: "34,20,18" }, brush: .28, scrape: .16, vignette: .42, halation: .2, deep: .4 } },
+    { id: "windshield", name: "Parabrezza d’inverno", group: "Pioggia", strength: 95, note: "Bianchi rosati, ombre blu notte, aranci vivi",
+      develop: { mix: { h: [6, -6, -18, 0, 10, -6, 0, 0], s: [30, 34, -10, -60, -34, 6, -34, -16], l: [-4, 0, 4, -10, -6, -16, 0, 0] } },
+      curve: [[0, .03], [.15, .13], [.4, .44], [.62, .74], [.8, .91], [1, .985]], r: [[0, .06], [.2, .235], [.5, .545], [.85, .885], [1, .965]], g: [[0, .03], [.2, .17], [.5, .475], [.85, .85], [1, .94]], b: [[0, .09], [.2, .235], [.5, .5], [.85, .855], [1, .95]],
+      fx: { detail: .35, grain: .2, grainSize: 1.1, brush: .1, scrape: .1, bloom: .1 } },
+    { id: "wetpaint", name: "Colore bagnato", group: "Pioggia", strength: 95, variable: true, note: "Colori pieni e impastati, come vernice stesa sul vetro",
+      develop: { vibrance: 40, mix: { h: [-2, -4, -8, 30, 6, -14, 0, 10], s: [38, 30, 26, 12, 34, 30, 0, 14], l: [-8, 2, 4, -8, 4, -6, -6, 0] } },
+      curve: [[0, .01], [.12, .11], [.34, .36], [.58, .65], [.82, .88], [1, .985]], r: [[0, .05], [.25, .29], [.5, .525], [1, .985]], g: [[0, .035], [.25, .235], [.5, .485], [1, .96]], b: [[0, .06], [.25, .24], [.5, .45], [1, .88]],
+      fx: { oil: .85, detail: .6, brush: .42, vignette: .2, grain: .3, grainSize: 1.2 } },
+    { id: "smokedglass", name: "Vetro fumé", group: "Pioggia", strength: 95, variable: true, note: "Quasi bianco e nero: restano un giallo e un rosso",
+      develop: { mix: { h: [0, -4, -6, 0, 0, 0, 0, 0], s: [30, -14, -12, -88, -78, -66, -84, -60], l: [-8, 4, 8, -10, -6, -10, 0, 0] } },
+      curve: [[0, .015], [.15, .12], [.4, .36], [.6, .68], [.76, .9], [1, 1]], r: [[0, .04], [.3, .3], [1, .965]], g: [[0, .035], [.3, .29], [1, .975]], b: [[0, .035], [.3, .255], [1, .925]], sat: .9,
+      fx: { oil: .6, detail: .5, bloom: .22, brush: .3, vignette: .22, grain: .24 } },
+
+    /* ---------- Lastra: supporti graffiati, macchiati, dipinti ---------- */
+    { id: "turquoise", name: "Lastra turchese", group: "Lastra", strength: 95, variable: true, note: "Aria turchese, luci avorio, bordi consumati e graffi",
+      curve: [[0, .06], [.2, .2], [.5, .5], [.8, .67], [1, .78]], r: [[0, .09], [.2, .19], [.45, .43], [.65, .655], [.8, .8], [1, .9]], g: [[0, .05], [.2, .205], [.45, .47], [.65, .665], [.8, .765], [1, .86]], b: [[0, .13], [.2, .24], [.45, .455], [.65, .575], [.8, .635], [1, .7]], sat: .55, reds: .8, cool: [-44, 2, 12],
+      fx: { soft: .2, wash: [[1, .1, .5, "20,118,128", .5], [.02, .02, .34, "36,92,104", .34], [1, .55, .26, "22,150,146", .3], [.45, .42, .42, "206,196,160", .3]], stain: .85, stainTone: { light: "214,196,152", dark: "34,58,66", worn: .8 }, weave: .22, brush: .25, scrape: .75, scrapeDark: .55, grain: .26, grainSize: 1.2, vignette: .14 } },
+    { id: "frostplate", name: "Lastra nel gelo", group: "Lastra", strength: 95, variable: true, note: "Centro rosato, margini lilla e ciano, graffi di brina",
+      develop: { mix: { h: [8, 0, 0, 0, 0, 0, 0, 0], s: [12, -6, -30, -70, -40, -40, -40, -20], l: [-12, -6, 0, 0, 0, 0, 0, 0] } },
+      curve: [[0, .035], [.2, .16], [.45, .47], [.7, .74], [1, .9]], r: [[0, .06], [.2, .24], [.5, .54], [.8, .82], [1, .96]], g: [[0, .035], [.2, .185], [.5, .505], [.8, .785], [1, .93]], b: [[0, .1], [.2, .245], [.5, .505], [.8, .755], [1, .88]], sat: .82,
+      fx: { wash: [[0, .05, .5, "142,136,152", .62], [1, .06, .46, "122,134,152", .62], [1, .92, .42, "104,164,182", .6], [0, 1, .3, "150,166,178", .5], [.42, .4, .34, "244,224,206", .34]], stain: .6, stainTone: { light: "238,232,222", dark: "78,82,100", worn: .25 }, brush: .18, scrape: 1, scrapeDark: .12, detail: .3, grain: .2 } },
+    { id: "teasky", name: "Cielo color tè", group: "Lastra", strength: 95, variable: true, note: "Luci di carta da tè, margini azzurro cenere, ombre petrolio",
+      curve: [[0, .06], [.2, .24], [.45, .58], [.7, .77], [1, .87]], r: [[0, .07], [.15, .17], [.4, .45], [.7, .8], [1, .985]], g: [[0, .08], [.15, .165], [.4, .4], [.7, .715], [1, .91]], b: [[0, .1], [.15, .185], [.4, .37], [.7, .57], [1, .74]], sat: .6, reds: .9, cool: [-14, 0, -6],
+      fx: { wash: [[0, 0, .42, "122,130,142", .6], [1, .12, .4, "126,136,152", .62], [1, 1, .5, "124,122,146", .5], [0, .86, .4, "160,102,84", .45], [.34, .62, .36, "240,206,140", .3]], stain: .72, stainTone: { light: "236,222,186", dark: "92,82,76", worn: .3 }, weave: .3, brush: .15, scrape: .45, scrapeDark: .35, grain: .3, grainSize: 1.3 } },
+    { id: "ember", name: "Cielo di brace", group: "Lastra", strength: 95, variable: true, note: "Tutto si riduce a rosso, arancio e nero",
+      mono: [.46, .42, .12], curve: [[0, 0], [.18, .08], [.4, .36], [.7, .7], [1, .9]], r: [[0, .055], [.12, .2], [.3, .47], [.55, .72], [.8, .84], [1, .94]], g: [[0, .035], [.12, .085], [.3, .17], [.55, .265], [.8, .39], [1, .6]], b: [[0, .035], [.12, .08], [.3, .13], [.55, .15], [.8, .2], [1, .36]],
+      fx: { wash: [[1, .1, .5, "52,26,30", .55], [1, .8, .4, "66,24,24", .45], [.1, 1, .36, "66,48,42", .55], [.1, .5, .4, "238,96,34", .22]], weave: .12, mottle: .2, mottleColor: "160,70,50", dust: .42, scrape: .1, scrapeDark: 0, deep: .5, vignette: .12 } },
+    { id: "redwall", name: "Muro rosso", group: "Lastra", strength: 95, note: "Sole radente: rosso d’intonaco, ombre nere e nette",
+      develop: { texture: 40, mix: { h: [2, -13, -6, 6, 0, 0, 0, 10], s: [44, 26, 12, 0, -10, -14, 0, 10], l: [-18, -14, 0, 0, -6, -22, 0, -8] } },
+      curve: [[0, 0], [.12, .06], [.3, .235], [.55, .5], [.8, .78], [1, .94]], r: [[0, .02], [.3, .35], [.6, .64], [1, 1]], g: [[0, .008], [.3, .27], [.6, .55], [1, .94]], b: [[0, .035], [.3, .265], [.6, .5], [1, .82]], sat: 1.12, reds: 1.3,
+      fx: { detail: .55, wash: [[.5, .45, 1, "176,62,30", .26, "soft-light"]], grain: .16, vignette: .34 } },
+    { id: "goldcanvas", name: "Tela dorata", group: "Lastra", strength: 95, variable: true, note: "Dal verde cenere all’oro al rosso bruno, su trama di tela",
+      curve: [[0, .05], [.2, .19], [.45, .47], [.7, .72], [1, .9]], r: [[0, .09], [.2, .31], [.45, .6], [.7, .8], [1, .95]], g: [[0, .06], [.2, .195], [.45, .435], [.7, .67], [1, .87]], b: [[0, .06], [.2, .145], [.45, .29], [.7, .45], [1, .66]], sat: .4, reds: .7,
+      fx: { soft: .12, wash: [[0, .3, .5, "126,142,116", .5], [0, 0, .3, "70,66,74", .5], [.62, .36, .4, "240,204,98", .42], [1, .12, .34, "196,74,58", .55], [1, .6, .42, "134,60,32", .5], [.1, 1, .42, "92,60,58", .5]], stain: .7, stainTone: { light: "232,206,156", dark: "58,34,28", worn: .15 }, weave: .66, scrape: .2, grain: .34, grainSize: 1.3 } },
+    { id: "parasol", name: "Ombrellone", group: "Lastra", strength: 95, variable: true, note: "Rosso pieno contro un cielo freddo, passato a spazzola",
+      develop: { mix: { h: [2, -4, -10, -20, 0, -8, 0, 10], s: [34, 10, 0, -30, 0, 14, -20, 10], l: [-14, -10, -6, -20, -6, -10, 0, 0] } },
+      curve: [[0, 0], [.16, .06], [.38, .29], [.62, .68], [.82, .89], [1, .955]], r: [[0, .04], [.2, .24], [.5, .535], [.8, .8], [1, .955]], g: [[0, .02], [.2, .17], [.5, .48], [.8, .795], [1, .945]], b: [[0, .045], [.2, .19], [.5, .485], [.8, .79], [1, .92]],
+      fx: { detail: .3, stain: .5, stainTone: { light: "188,150,116", dark: "44,24,24", worn: .12 }, brush: .8, scrape: .22, scrapeDark: .5, vignette: .2, grain: .2 } },
+    { id: "blister", name: "Emulsione sollevata", group: "Lastra", strength: 95, variable: true, note: "L’emulsione si stacca a scaglie e scopre il grigio della lastra",
+      develop: { mix: { h: [0, -6, -8, 0, 0, 0, 0, 0], s: [26, 0, 4, -50, -40, -20, -30, 0], l: [-10, -4, 0, -10, -10, -18, -8, 0] } },
+      curve: [[0, .025], [.18, .11], [.42, .36], [.68, .63], [1, .86]], r: [[0, .05], [.12, .145], [.35, .43], [.6, .68], [1, .965]], g: [[0, .04], [.12, .11], [.35, .32], [.6, .565], [1, .86]], b: [[0, .1], [.12, .16], [.35, .31], [.6, .48], [1, .71]], sat: .85, reds: 1.1,
+      fx: { soft: .1, stain: .4, stainTone: { light: "210,170,128", dark: "46,26,34" }, peel: 1, scrape: .5, scrapeDark: .25, wash: [[0, 1, .26, "150,34,26", .55]], vignette: .24, grain: .24 } },
+    { id: "cobbles", name: "Selciato bagnato", group: "Lastra", strength: 95, variable: true, note: "Luci verde acqua, ombre color cuoio, un rosso che grida",
+      develop: { mix: { h: [2, -4, -8, 20, 10, -20, 0, 0], s: [48, -14, -10, -30, -10, -30, -50, 0], l: [4, -8, 0, -14, 0, -10, -10, 0] } },
+      curve: [[0, .015], [.18, .1], [.42, .34], [.68, .7], [.86, .9], [1, .97]], r: [[0, .06], [.12, .16], [.3, .355], [.55, .555], [.8, .8], [1, .98]], g: [[0, .035], [.12, .115], [.3, .29], [.55, .565], [.8, .815], [1, .975]], b: [[0, .04], [.12, .1], [.3, .235], [.55, .48], [.8, .73], [1, .93]],
+      fx: { soft: .1, stain: .8, stainTone: { light: "196,164,96", dark: "34,24,20", worn: .1 }, scrape: .6, scrapeDark: .35, brush: .2, wash: [[1, .75, .46, "38,20,16", .5]], vignette: .3, grain: .26 } },
+    { id: "roseink", name: "Rosa e inchiostro", group: "Lastra", strength: 95, variable: true, note: "Luci cipria, mezzitoni ruggine, ombre blu petrolio",
+      curve: [[0, .02], [.2, .16], [.45, .46], [.7, .72], [1, .93]], r: [[0, .03], [.12, .1], [.35, .43], [.6, .69], [1, .965]], g: [[0, .05], [.12, .12], [.35, .335], [.6, .585], [1, .9]], b: [[0, .08], [.12, .165], [.35, .32], [.6, .545], [1, .85]], sat: .5, reds: .9,
+      fx: { wash: [[0, .3, .34, "138,84,54", .36], [1, .5, .3, "132,104,72", .34], [.35, 1, .3, "190,78,54", .3]], stain: .35, stainTone: { light: "232,206,190", dark: "44,34,40" }, scrape: .32, scrapeDark: .8, weave: .16, grain: .34, grainSize: 1.2, vignette: .16 } },
+    { id: "scraped", name: "Lastra graffiata", group: "Lastra", strength: 85, variable: true, note: "Soltanto i graffi, su qualsiasi sviluppo", fx: { scrape: 1, scrapeDark: .35 } },
+    { id: "damp", name: "Macchie d’umidità", group: "Lastra", strength: 85, variable: true, note: "Aloni, orli d’acqua e bordi mangiati dal tempo", fx: { stain: 1, stainTone: { light: "224,208,172", dark: "62,50,44", worn: .7 } } },
+    { id: "canvas", name: "Trama di tela", group: "Lastra", strength: 85, note: "Ordito e trama sotto l’immagine, come una stampa su tela", fx: { weave: 1.1 } },
+    { id: "bristle", name: "Setole", group: "Lastra", strength: 85, variable: true, note: "Il segno del pennello con cui si stende l’emulsione", fx: { brush: 1.15 } },
+
     /* ---------- Bianco e nero ---------- */
     { id: "slow", name: "Lastra lenta", group: "B/N", strength: 100, note: "Bassa sensibilità: scala tonale lunga, grana impercettibile",
       mono: [.25, .6, .15], curve: [[0, 0], [.15, .11], [.5, .5], [.85, .89], [1, 1]], shadows: [0, 0, 2],
@@ -184,7 +251,14 @@ const Looks = (() => {
     { id: "redveil", name: "Velo rosso", group: "Onirico", strength: 85, variable: true, kind: "optic", scene: true, note: "Brace di luce rossa che sale da un angolo" },
     { id: "stillwater", name: "Specchio d’acqua", group: "Onirico", strength: 100, variable: true, kind: "optic", scene: true, note: "La parte bassa diventa acqua scura e riflette la scena" },
 
+    { id: "orbs", name: "Pulviscolo", group: "Onirico", strength: 90, variable: true, kind: "optic", scene: true, note: "Grani di polvere fuori fuoco, accesi davanti all’obiettivo" },
+    { id: "smoke", name: "Fumo", group: "Onirico", strength: 95, variable: true, kind: "optic", scene: true, note: "Volute chiare e masse d’ombra: affiorano solo le sagome" },
+    { id: "clouds", name: "Nuvole di passaggio", group: "Onirico", strength: 95, variable: true, kind: "optic", scene: true, note: "Doppia esposizione con un cielo di cumuli" },
+    { id: "gulls", name: "Gabbiani", group: "Onirico", strength: 95, variable: true, kind: "optic", scene: true, note: "Nitidi in alto, mossi verso il basso, qualcuno vicinissimo" },
+    { id: "sleet", name: "Nevischio", group: "Onirico", strength: 95, variable: true, kind: "optic", scene: true, note: "Grani allungati dal vento, fiocchi larghi e qualche scia" },
+
     /* ---------- Astratti e delicati ---------- */
+    { id: "oil", name: "Pittura a olio", group: "Astratto", strength: 90, note: "Le sfumature si raccolgono in pennellate, i contorni restano", fx: { oil: 1, detail: .4 } },
     { id: "solar", name: "Solarizzazione", group: "Astratto", strength: 100, note: "Effetto Sabattier: le alte luci si invertono",
       mono: [.3, .59, .11], curve: x => Math.pow(x < .55 ? x / .55 : (1 - x) / .45 * .88, .9), fx: { grain: .25 } },
     { id: "aero", name: "Infrarosso a colori", group: "Astratto", strength: 90, note: "Falsi colori: il verde delle piante diventa rosso",
@@ -203,6 +277,7 @@ const Looks = (() => {
     /* ---------- Difetti di luce e di materia ---------- */
     { id: "leak", name: "Infiltrazione di luce", group: "Luce", strength: 75, variable: true, note: "Il dorso non tiene: lingue arancio dai bordi", fx: { leak: 1 } },
     { id: "halation", name: "Alone rosso", group: "Luce", strength: 80, note: "La luce attraversa l'emulsione e torna indietro arrossata", fx: { halation: 1 } },
+    { id: "tilt", name: "Piano basculante", group: "Materia", strength: 100, variable: true, kind: "optic", scene: true, note: "Nitida una fascia obliqua, il resto si scioglie in dischi" },
     { id: "dense", name: "Grana densa", group: "Materia", strength: 90, note: "Granuli morbidi e visibili anche nei neri, su qualsiasi foto", fx: { deep: 1.15 } },
     { id: "dust", name: "Polvere e graffi", group: "Materia", strength: 80, variable: true, note: "Negativo mai spolverato, passato troppe volte nel proiettore", fx: { dust: 1 } }
   ].map(look => ({ strength: 100, variable: false, kind: "film", ...look }));

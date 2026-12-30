@@ -437,3 +437,5 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px soli
 @media (prefers-reduced-motion: reduce) {
   .shot-btn[aria-pressed=true] .pencil path { transition: none; }
 }
+/* Tredici famiglie in due righe anche sui telefoni: la riga in più toglierebbe spazio ai provini. */
+@media (max-width: 480px) { #categories { gap: 4px 3px; padding-inline: 9px; } #categories button { padding-inline: 5.5px; font-size: .775rem; } }

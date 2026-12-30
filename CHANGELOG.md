@@ -2,6 +2,18 @@
 
 Il progetto segue il versionamento semantico.
 
+## 2.5.0 — 30 dicembre 2026
+
+Vetro bagnato, lastre graffiate, aria. I trattamenti passano da 76 a 104.
+
+- Nuova famiglia **Pioggia**, sette trattamenti: Gocce sul parabrezza, Condensa fitta e Tergicristallo, in cui l’acqua devia la scena come una lente; le pellicole Fanali nella pioggia, Parabrezza d’inverno, Colore bagnato e Vetro fumé.
+- Nuova famiglia **Lastra**, quattordici trattamenti: dieci pellicole con graffi, macchie, trama di tela, segni di pennello o emulsione sollevata, e quattro superfici da aggiungere a qualsiasi sviluppo.
+- **Onirico** si arricchisce di Pulviscolo, Fumo, Nuvole di passaggio, Gabbiani e Nevischio; **Materia** di Piano basculante; **Astratto** di Pittura a olio.
+- **Ricette pronte**: quindici abbinamenti di scena e pellicola, sempre uguali, in coda alle ricette estratte a caso.
+- *Indica il soggetto* è disponibile in altri sette trattamenti.
+- Sul telefono le famiglie dei provini occupano due righe invece di tre.
+- Le rese dei trattamenti precedenti non cambiano.
+
 ## 2.4.0 — 29 dicembre 2026
 
 Ritocchi locali, soggetto indicato a mano e pagine con più foto.

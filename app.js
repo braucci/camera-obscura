@@ -776,10 +776,10 @@
   }
   function buildRecipes() {
     if (!randomRecipes.length) randomRecipes = Recipes.draw();
-    const entries = [...prefs.recipes.map((r, i) => ({ recipe: r, mine: i })), ...randomRecipes.map(r => ({ recipe: r }))], jobs = [];
-    entries.forEach(({ recipe, mine }, i) => {
+    const entries = [...prefs.recipes.map((r, i) => ({ recipe: r, mine: i })), ...randomRecipes.map(r => ({ recipe: r })), ...Recipes.ready().map(r => ({ recipe: r, ready: true }))], jobs = [];
+    entries.forEach(({ recipe, mine, ready }, i) => {
       const list = recipe.layers.map(l => D.byId[l.id] && D.byId[l.id].name).filter(Boolean).join(", ") || "solo regolazioni";
-      const card = shot(i, recipe.name, (mine === undefined ? "Ricetta casuale: " : "Tua ricetta: ") + list, () => applyRecipe(recipe, recipe.name));
+      const card = shot(i, recipe.name, (ready ? "Ricetta pronta: " : mine === undefined ? "Ricetta casuale: " : "Tua ricetta: ") + list, () => applyRecipe(recipe, recipe.name));
       card.wrap.classList.add(mine === undefined ? "random" : "mine");
       if (mine !== undefined) {
         const del = button("Elimina la ricetta " + recipe.name, "close", () => { prefs.recipes.splice(mine, 1); savePrefs(); buildCards(); announce("Ricetta eliminata"); });

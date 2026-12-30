@@ -1,6 +1,6 @@
 # Camera Obscura — documentazione tecnica
 
-Versione 2.4.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
+Versione 2.5.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
 
 ## 1. Struttura
 
@@ -10,26 +10,28 @@ Versione 2.4.0. Questo documento descrive l’architettura, i modelli numerici d
 | `develop.js` | Sviluppo: esposizione, luci e ombre, curva, colore, mappe locali, regolazione automatica | no |
 | `zones.js` | Zone e maschere: forme, pennello, colori simili, maniglie | no |
 | `pages.js` | Impaginazione: disposizioni, formati, file PDF | no |
+| `matter.js` | Superfici: rumore, acqua sul vetro, macchie, scaglie, setole, nuvole, fumo, pittura, sfocatura a disco | no |
 | `looks.js` | Catalogo dei trattamenti, soli dati | no |
-| `recipes.js` | Famiglie delle ricette casuali | solo `crypto` per i semi |
+| `recipes.js` | Famiglie delle ricette casuali e ricette pronte | solo `crypto` per i semi |
 | `engine.js` | Motore su canvas 2D: sfocature, grana, aloni, effetti ottici, cornici, resa completa | sì |
 | `app.js` | Interfaccia: stato, cronologia, pannelli, anteprima, esportazione, ricette personali | sì |
 | `retouch.js` | Pannello Zone, maschere dei livelli, gesti sulla foto, soggetto | sì |
 | `desk.js` | Tavolo d’impaginazione | sì |
 | `demo.js` | Foto dimostrativa incorporata (funziona anche aprendo il file da disco) | — |
 | `style.css`, `index.html` | Aspetto e struttura della pagina | — |
-| `test/*.test.js` | Prove automatiche di nucleo, sviluppo, zone e impaginazione | no |
+| `test/*.test.js` | Prove automatiche di nucleo, superfici, sviluppo, zone e impaginazione | no |
 
 La separazione fra i moduli puri e quelli che usano il DOM segue la stessa disciplina degli altri progetti: la matematica si collauda senza schermo.
 
 ```
 node test/core.test.js
+node test/matter.test.js
 node test/develop.test.js
 node test/zones.test.js
 node test/pages.test.js
 ```
 
-Le quindici prove del nucleo verificano, fra l’altro, che una curva per punti crescenti resti crescente, che una pellicola neutra non alteri i pixel, che ogni voce del catalogo si compili, che le ricette citino solo trattamenti esistenti e che nessuna cornice superi il lato lungo richiesto. Le quattordici dello sviluppo controllano che lo stato neutro restituisca la foto di partenza, che nessun comando inverta la scala dei grigi, che i comandi di colore non tingano i grigi, che +1 EV raddoppi la luce lineare e che una ricetta guasta torni neutra. Le dieci delle zone controllano che la trasformazione foto → ritaglio si inverta, che il pennello raggiunga la copertura dichiarata e che le maniglie seguano il dito; le dieci dell’impaginazione, che su 2160 combinazioni nessuna foto esca dalla pagina, si sovrapponga o si deformi.
+Le sedici prove del nucleo verificano, fra l’altro, che una curva per punti crescenti resti crescente, che una pellicola neutra non alteri i pixel, che ogni voce del catalogo si compili, che le ricette citino solo trattamenti esistenti e che nessuna cornice superi il lato lungo richiesto. Le otto delle superfici controllano che lo stesso seme dia lo stesso disegno, che il disegno non dipenda dalla risoluzione e che una goccia capovolga la scena. Le quattordici dello sviluppo controllano che lo stato neutro restituisca la foto di partenza, che nessun comando inverta la scala dei grigi, che i comandi di colore non tingano i grigi, che +1 EV raddoppi la luce lineare e che una ricetta guasta torni neutra. Le dieci delle zone controllano che la trasformazione foto → ritaglio si inverta, che il pennello raggiunga la copertura dichiarata e che le maniglie seguano il dito; le dieci dell’impaginazione, che su 2160 combinazioni nessuna foto esca dalla pagina, si sovrapponga o si deformi.
 
 I file sono script classici e non moduli ES: i moduli non si caricano da `file://`, e l’app deve aprirsi anche con un doppio clic.
 
@@ -164,6 +166,33 @@ I trattamenti con `scene: true` avvengono davanti all’obiettivo. Aggiunti dai 
 
 Tempi in Chrome su una sorgente simulata di 6000 × 4000 px, per singolo effetto: anteprima a 1100 px fra 3 e 260 ms, piena risoluzione fra 0,1 e 1,9 s.
 
+### Vetro bagnato (famiglia Pioggia)
+
+`matter.js` descrive il vetro con tre matrici: h, spessore dell’acqua; condensa opaca; bordo che prende luce. Il motore (`glass`) legge la scena, un poco sfocata, in un punto spostato secondo la pendenza dell’acqua:
+
+(x′, y′) = (x, y) + b L (∂h/∂x, ∂h/∂y)
+
+con L il lato lungo e b compreso fra 0,034 (condensa) e 0,075 (gocce). È l’approssimazione di una lente sottile: per angoli piccoli la deviazione è proporzionale alla pendenza. In una goccia h diminuisce verso il bordo; nella metà bassa ∂h/∂y è negativa, quindi si legge più in alto, e l’immagine risulta capovolta. Esempio: con b = 0,075 e pendenza −1, su un lato lungo di 2000 px il fondo della goccia mostra ciò che sta 150 px più su. Al bordo la pendenza reale tenderebbe all’infinito; qui è limitata a 1,8.
+
+- **Gocce**: calotte ellittiche h ∝ (1 − d²)^0,8, con contorno perturbato da due armoniche.
+- **Condensa fitta**: goccioline su un reticolo a passo 0,43 % o 0,66 % di L, con posizione e raggio casuali, presenti dove lo consente un campo lento; colature e passate le cancellano.
+- **Tergicristallo**: rumore in coordinate polari attorno al perno della spazzola, allungato lungo l’arco dentro il settore pulito e lungo il raggio fuori.
+
+Limiti: nessuna dispersione cromatica, nessuna riflessione interna; il chiaroscuro dei bordi è una scelta grafica, legata alla pendenza e ai toni estremi della scena.
+
+### Superfici e aria (famiglie Lastra e Onirico)
+
+Il rumore di base è a reticolo, con raccordo di quinto grado, sommato su più ottave di frequenza doppia e ampiezza circa dimezzata; ogni ottava è ruotata di 37°, così gli allineamenti del reticolo non si sommano.
+
+- **Macchie**: soglia morbida su cinque ottave, più fitta verso i margini, con un orlo scuro dove l’acqua si è fermata.
+- **Graffi**: schegge affusolate raccolte in ciuffi paralleli, tacche, righe lunghe, scaglie e bollicine; il centro ne riceve meno.
+- **Trama di tela**: due coseni a passo L/205, alternati sopra e sotto cella per cella.
+- **Pittura a olio**: filtro di Kuwahara a otto settori. Attorno a ogni punto si confrontano otto macchie e ciascuna pesa 1/(1 + 0,002 σ⁶), con σ² la varianza della luminosità: vincono quelle uniformi, quindi i contorni restano e le sfumature si raccolgono in campiture.
+- **Piano basculante**: sfocatura a disco, di raggio crescente con la distanza da una retta che passa per il soggetto. La media si fa sui quadrati dei valori, vicini all’intensità luminosa: i punti chiari diventano dischi netti.
+- **Nuvole e fumo**: rumore deformato da altro rumore; le nuvole si sommano alla scena in «screen», come una doppia esposizione.
+
+Le matrici si calcolano a una risoluzione propria, fino a 2200 px di lato lungo, e si interpolano sulla foto; il disegno è espresso in frazioni di L. Si conservano in memoria, a 16 bit, fino a 90 MB: muovere un cursore non le rifà. Su una sorgente simulata di 6000 × 4000 px lo scarto medio fra anteprima e file, ridotti a 350 px, sta fra 0,6 e 2,2 livelli su 255; arriva a 4,5 dove il disegno è più fitto della griglia di confronto (tela, condensa). Tempi in Chrome senza accelerazione grafica, per singolo trattamento: anteprima a 1400 px fra 15 e 890 ms la prima volta, fra 15 e 790 ms le successive; piena risoluzione fra 0,1 e 6,4 s.
+
 ## 8. Ritaglio e cornici
 
 Il raddrizzamento ruota l’immagine di un angolo α attorno al centro del ritaglio e la ingrandisce del fattore
@@ -210,7 +239,9 @@ Basta una voce nell’elenco `FILM` di `looks.js`. Esempio di negativo freddo e 
   fx: { grain: .25, grainSize: 1.2, halation: .1 } }
 ```
 
-`id` deve essere unico; `group` è una delle famiglie esistenti. Dopo la modifica conviene eseguire le prove della sezione 1, che controllano la nuova voce. Per usarla in una ricetta casuale si aggiunge una famiglia in `recipes.js`.
+`id` deve essere unico; `group` è una delle famiglie esistenti. Dopo la modifica conviene eseguire le prove della sezione 1, che controllano la nuova voce. Per usarla in una ricetta casuale si aggiunge una famiglia in `recipes.js`, nell’elenco `families`; per una ricetta pronta, una voce in `fixed` con intensità e seme.
+
+Le superfici della lastra si richiamano dallo stesso campo `fx`: `stain` (con `stainTone`), `scrape` (con `scrapeDark`), `peel`, `weave`, `brush`, `oil`, `wash`. Il significato di ciascuna è in testa a `looks.js`.
 
 ## 11. Dati conservati nel browser
 

@@ -342,6 +342,117 @@ const Darkroom = (() => {
   }
 
   /* ------------------------------------------------------------------ */
+  /* Materia (matter.js)                                                 */
+  /* ------------------------------------------------------------------ */
+  /* I disegni di matter.js dipendono solo da forma del fotogramma, seme e
+     soggetto: gli ultimi si conservano, così muovere un cursore non li rifà. */
+  const UNIT = 1 / 8192, kept = new Map(); // valori in virgola fissa a 16 bit: metà memoria, precisione più che sufficiente
+  function drawn(name, c, max, pick, focus = null) {
+    const k = Math.min(1, max / Math.max(c.width, c.height)), W = Math.max(2, Math.round(c.width * k)), H = Math.max(2, Math.round(c.height * k)), s = Math.floor(pick() * 4294967296) >>> 0, key = [name, W, H, s, focus && focus.map(v => v.toFixed(3))].join();
+    let map = kept.get(key); kept.delete(key);
+    if (!map) {
+      const m = Matter[name](W, H, rng(s), focus), v = m.h ? Matter.slopes(m) : m, data = new Int16Array(v.length); for (let i = 0; i < v.length; i++) data[i] = v[i] * 8192;
+      map = { W, H, data, unit: UNIT };
+    }
+    kept.set(key, map); let total = 0; for (const e of kept.values()) total += e.data.byteLength; // si scartano i più vecchi oltre i 90 MB
+    for (const [old, e] of kept) { if (total <= 9e7 || old === key) break; total -= e.data.byteLength; kept.delete(old); }
+    return map;
+  }
+  /* Legge una matrice a più canali sui punti di una riga del canvas, con
+     interpolazione bilineare: «at(x)» riempie v e lo restituisce. */
+  function reader({ W, H, data, unit = 1 }, channels, w, h, stride = channels) {
+    const v = new Float32Array(channels), kx = W / w, ky = H / h; let a = 0, b = 0, q = 0;
+    return { row(y) { const t = clamp((y + 0.5) * ky - 0.5, 0, H - 1), j = Math.min(H - 1, t | 0); q = t - j; a = j * W; b = Math.min(H - 1, j + 1) * W; },
+      at(x) {
+        const t = clamp((x + 0.5) * kx - 0.5, 0, W - 1), i = t | 0, p = t - i, n = Math.min(W - 1, i + 1), A = (a + i) * stride, B = (a + n) * stride, C = (b + i) * stride, D = (b + n) * stride;
+        for (let k = 0; k < channels; k++) { const u = data[A + k] + (data[B + k] - data[A + k]) * p, l = data[C + k] + (data[D + k] - data[C + k]) * p; v[k] = (u + (l - u) * q) * unit; }
+        return v;
+      } };
+  }
+  // Colore medio del quinto più chiaro della scena: è la luce che l'acqua raccoglie.
+  function lightTone(c) {
+    const s = reduced(c, 24), d = ctx(s).getImageData(0, 0, s.width, s.height).data, px = []; release(s);
+    for (let i = 0; i < d.length; i += 4) px.push([luma(d[i], d[i + 1], d[i + 2]), d[i], d[i + 1], d[i + 2]]);
+    px.sort((p, q) => q[0] - p[0]); const n = Math.max(1, Math.round(px.length / 5)), m = [0, 0, 0]; for (const p of px.slice(0, n)) for (let k = 0; k < 3; k++) m[k] += p[k + 1] / n; return m;
+  }
+
+  /* Guarda la scena attraverso un vetro bagnato. La pendenza dell'acqua
+     sposta il punto di lettura, come una lente: nelle gocce la scena si
+     capovolge. Il bordo rivolto in alto si scurisce, quello in basso raccoglie
+     luce, perché ognuno mostra la parte opposta della scena.
+       clear, mist  sfocatura della scena e della condensa (frazioni di L)
+       bend         quanto l'acqua devia lo sguardo
+       haze         quanto la condensa vela; shade, shine: bordi scuri e chiari
+       lift         l'acqua stesa riflette ciò che sta più in alto             */
+  function glass(c, map, { clear, mist, bend, haze, shade, shine, lift = 0 }) {
+    const L = Math.max(c.width, c.height), near = reduced(c, 1600), one = blur(near, Math.max(near.width, near.height) * clear), small = reduced(near, 420), two = blur(small, 420 * mist); release(near); release(small);
+    const sw = one.width, sh = one.height, fw = two.width, fh = two.height, S = ctx(one).getImageData(0, 0, sw, sh).data, F = { W: fw, H: fh, data: ctx(two).getImageData(0, 0, fw, fh).data }, w = c.width, h = c.height, lo = darkTone(c), hi = lightTone(c).map(v => v * 0.8 + 50), kx = sw / w, ky = sh / h, B = bend * Math.max(sw, sh), up = lift * sh, veil = hi.map(v => v * 0.62); release(one); release(two);
+    const m = reader(map, 4, w, h), f = reader(F, 3, w, h, 4);
+    pixels(c, (d, width, y0) => { for (let i = 0, y = y0; i < d.length; y++) { m.row(y); f.row(y); for (let x = 0; x < width; x++, i += 4) {
+      const v = m.at(x), gx = v[0], gy = v[1], fog = v[2] * haze, wet = v[3];
+      let u = (x + 0.5) * kx - 0.5 + gx * B, t = (y + 0.5) * ky - 0.5 + gy * B - up * wet; u = u < 0 ? -u : u; t = t < 0 ? -t : t; if (u > sw - 1) u = Math.max(0, 2 * (sw - 1) - u); if (t > sh - 1) t = Math.max(0, 2 * (sh - 1) - t);
+      const a = u | 0, b = t | 0, p = u - a, q = t - b, A = 4 * (b * sw + a), C = 4 * (Math.min(sh - 1, b + 1) * sw + a), e = a < sw - 1 ? 4 : 0, g = f.at(x), tilt = -(gy * 0.9 + gx * 0.4), s = tilt / (0.35 + Math.abs(tilt)) * wet, k = s > 0 ? s * s * shine : s * s * shade, edge = s > 0 ? hi : lo;
+      for (let n = 0; n < 3; n++) { const r = S[A + n] + (S[A + e + n] - S[A + n]) * p, l = S[C + n] + (S[C + e + n] - S[C + n]) * p; let o = r + (l - r) * q; o += (g[n] * 0.62 + veil[n] * 0.38 - o) * fog; d[i + n] = o + (edge[n] - o) * k; }
+    } } });
+  }
+
+  // Quanto un segno chiaro o scuro si vede su un tono: pieno nei mezzitoni, metà agli estremi.
+  const TOOTH = Float32Array.from({ length: 256 }, (_, i) => 0.45 + 2.2 * (i / 255) * (1 - i / 255));
+
+  const GRIP = TOOTH.map(v => (v - 0.24) * 1.12); // il pennello lascia poco segno nel nero
+
+  function stain(c, amount, pick, { light = "226,208,168", dark = "58,44,38", worn = 0 } = {}) {
+    const m = reader(drawn("stains", c, 1100, pick), 3, c.width, c.height), a = light.split(",").map(Number), b = dark.split(",").map(Number);
+    pixels(c, (d, w, y0) => { for (let i = 0, y = y0; i < d.length; y++) { m.row(y); for (let x = 0; x < w; x++, i += 4) { const v = m.at(x), l = v[0] * amount * (0.2 + 0.0042 * Math.min(110, luma(d[i], d[i + 1], d[i + 2]))), s = v[1] * amount * 0.6, e = v[2] * worn; for (let n = 0; n < 3; n++) { let o = d[i + n]; o += (a[n] * 0.72 + o * 0.28 - o) * l; o += (o * (b[n] / 255 + 0.25) - o) * s; d[i + n] = o + (Math.min(255, a[n] + 14) - o) * e; } } } });
+  }
+  function peel(c, amount, pick) {
+    const map = drawn("flakes", c, 1500, pick), m = reader(map, 3, c.width, c.height);
+    pixels(c, (d, w, y0) => { for (let i = 0, y = y0; i < d.length; y++) { m.row(y); for (let x = 0; x < w; x++, i += 4) { const v = m.at(x), g = (v[2] - 0.5) * 84, off = v[0] * amount * clamp(0.9 + (v[2] - 0.5) * 0.8, 0.5, 1), rim = v[1] * amount; if (off + rim < 0.004) continue; const l = luma(d[i], d[i + 1], d[i + 2]), base = [70 + g + l * 0.4, 74 + g + l * 0.4, 80 + g + l * 0.39]; for (let n = 0; n < 3; n++) { let o = d[i + n] + (base[n] - d[i + n]) * off * 0.9; d[i + n] = o * (1 - 0.55 * rim); } } } });
+  }
+  function brush(c, amount, pick) {
+    const m = reader(drawn("bristles", c, 1800, pick), 1, c.width, c.height);
+    pixels(c, (d, w, y0) => { for (let i = 0, y = y0; i < d.length; y++) { m.row(y); for (let x = 0; x < w; x++, i += 4) { const k = m.at(x)[0] * 84 * amount * GRIP[(luma(d[i], d[i + 1], d[i + 2]) + 0.5) | 0]; d[i] += k; d[i + 1] += k; d[i + 2] += k; } } });
+  }
+  /* Trama di tela: ordito e trama si alternano sopra e sotto. Il passo è 1/205
+     del lato lungo, mai meno di tre pixel, altrimenti nei provini il disegno
+     si perderebbe o farebbe righe che nella foto non ci sono. */
+  function weave(c, amount) {
+    const L = Math.max(c.width, c.height), p = Math.max(3.2, L / 205), k = amount * 40, n = Matter.noise(4127), q = Math.PI * 2 / p;
+    pixels(c, (d, w, y0) => { for (let i = 0, y = y0; i < d.length; y++) { const wy = y + 0.9 * p * (n(3.1, y / L * 9) - 0.5), b = Math.cos(wy * q), r = Math.floor(wy / p); for (let x = 0; x < w; x++, i += 4) {
+      const wx = x + 0.9 * p * (n(x / L * 9, 8.7) - 0.5), a = Math.cos(wx * q), over = (Math.floor(wx / p) + r) & 1, t = (over ? 0.75 * a + 0.35 * b : 0.35 * a + 0.75 * b) + 1.1 * (n(wx / p * (over ? 2.4 : 0.7), wy / p * (over ? 0.7 : 2.4)) - 0.5) - 0.12, o = k * t * TOOTH[(luma(d[i], d[i + 1], d[i + 2]) + 0.5) | 0]; d[i] += o; d[i + 1] += o; d[i + 2] += o;
+    } } });
+  }
+  /* Graffi della lastra: ciuffi di segni paralleli, tacche corte, righe lunghe,
+     scaglie e bollicine. «dark» è la quota di segni scuri. */
+  function scrape(c, amount, pick, dark = 0.3) {
+    const at = sheetFor(c, 2200), { s, t, W, H } = at, D = Math.max(W, H), fine = Math.max(1, D * 0.00082), main = 1.15 + 0.5 * pick(), ink = a => (pick() < dark ? "rgba(26,22,24," : "rgba(238,234,222,") + a.toFixed(3) + ")"; t.lineCap = "butt"; t.lineJoin = "round";
+    const line = (x, y, a, len, wide, alpha) => { // una o due schegge affusolate, appena arcuate
+      const px = Math.cos(a), py = Math.sin(a), bow = (pick() - 0.5) * 0.08; t.fillStyle = ink(alpha); for (let f = 0; f < 1;) { const e = Math.min(1, f + 0.25 + 0.75 * pick()), l = len * (e - f), r = wide * (0.5 + 0.8 * pick()) / 2, k = 0.2 + 0.4 * pick(), X = x + px * len * f, Y = y + py * len * f, U = X + px * l * k - py * l * bow, V = Y + py * l * k + px * l * bow; t.beginPath(); t.moveTo(X, Y); t.lineTo(U - py * r, V + px * r); t.lineTo(X + px * l, Y + py * l); t.lineTo(U + py * r, V - px * r); t.closePath(); t.fill(); f = e + 0.2 * pick(); }
+    };
+    const margin = () => { const v = pick(); return pick() < 0.6 ? (v < 0.5 ? v * 0.5 : 1 - (1 - v) * 0.5) : v; }; // il centro si consuma meno
+    for (let k = Math.round(38 * amount); k > 0; k--) { // ciuffi
+      const x = margin() * W, y = margin() * H, a = pick() < 0.72 ? main + (pick() - 0.5) * 0.35 : (pick() - 0.5) * 0.16, len = D * (0.012 + 0.045 * pick() ** 1.5), count = 6 + Math.floor(pick() * 26), wide = D * (0.0007 + 0.0014 * pick()), alpha = 0.4 + 0.55 * pick();
+      for (let f = 0; f < count; f++) { const o = (f - count / 2) * wide * (0.7 + 0.6 * pick()), j = (pick() - 0.5) * len * 0.9; line(x - Math.sin(a) * o + Math.cos(a) * j, y + Math.cos(a) * o + Math.sin(a) * j, a + (pick() - 0.5) * 0.05, len * (0.25 + 0.75 * pick()), fine * (0.7 + pick()), alpha * (0.5 + 0.5 * pick())); }
+    }
+    for (let k = Math.round(150 * amount); k > 0; k--) line(margin() * W, margin() * H, pick() < 0.5 ? pick() * 6.28 : main + (pick() - 0.5) * 0.6, D * (0.002 + 0.007 * pick()), fine * (0.8 + pick()), 0.35 + 0.5 * pick()); // tacche
+    for (let k = Math.round(9 * amount); k > 0; k--) line(pick() * W, pick() * H, main + (pick() - 0.5) * 1.6, D * (0.1 + 0.35 * pick()), fine * 0.7, 0.14 + 0.2 * pick()); // righe lunghe
+    for (let k = Math.round(300 * amount); k > 0; k--) { // scaglie
+      const x = margin() * W, y = margin() * H, r = D * (0.0004 + 0.0026 * pick() ** 5), sides = 5; t.fillStyle = ink(0.35 + 0.6 * pick()); t.beginPath(); for (let f = 0; f < sides; f++) { const a = (f + pick() * 0.7) * 6.283 / sides, q = r * (0.45 + pick()); t.lineTo(x + Math.cos(a) * q * 1.3, y + Math.sin(a) * q); } t.closePath(); t.fill();
+    }
+    for (let k = Math.round(22 * amount); k > 0; k--) { const r = D * (0.0018 + 0.0032 * pick()), a = pick() * 6.28; t.strokeStyle = ink(0.22 + 0.3 * pick()); t.lineWidth = fine * 0.9; t.beginPath(); t.ellipse(margin() * W, margin() * H, r, r * (0.7 + 0.3 * pick()), a, 0, 5.2 + pick()); t.stroke(); } // bollicine
+    lay(c, s, at, 0, Math.min(1, 0.55 + 0.45 * amount));
+  }
+  // Tinte ampie che entrano dai bordi: [x, y, raggio, colore, forza], in frazioni del fotogramma.
+  function wash(c, list, flip) {
+    const g = ctx(c), w = c.width, h = c.height, L = Math.max(w, h); g.save();
+    for (const [x, y, r, color, alpha, mode] of list) for (const [how, k] of mode ? [[mode, 1]] : [["color", 0.85], ["source-over", 0.55]]) { g.globalCompositeOperation = how; spot(g, (flip ? 1 - x : x) * w, y * h, r * L, color, alpha * k, 0.35); } g.restore();
+  }
+  function oil(c, amount) {
+    const s = reduced(c, 1250), D = Math.max(s.width, s.height), g = ctx(s), im = g.getImageData(0, 0, s.width, s.height); let d = im.data;
+    for (const r of [D * 0.0036, D * 0.0022]) d = Matter.paint(d, s.width, s.height, Math.max(1, r)); im.data.set(d); g.putImageData(im, 0, 0); mix(c, s, amount); release(s);
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Stampa in caratteri                                                 */
   /* ------------------------------------------------------------------ */
   function ascii(c, s) {
@@ -463,6 +574,17 @@ const Darkroom = (() => {
       if (p[2]) g.lineTo(p[0], p[1]); else if (q[2]) g.quadraticCurveTo(p[0], p[1], q[0], q[1]); else g.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
     }
     g.closePath();
+  }
+  /* Gabbiano di profilo, lungo circa 1, rivolto verso +x: corpo affusolato e due
+     ali a falce. «up» e «down» sono le aperture (positive verso l'alto,
+     negative verso il basso), «swept» quanto le punte restano indietro. */
+  function gull(g, up, down, swept) {
+    g.beginPath(); g.moveTo(0.54, 0.015); g.quadraticCurveTo(0.5, -0.045, 0.4, -0.05); g.quadraticCurveTo(0.12, -0.095, -0.2, -0.03); g.lineTo(-0.48, -0.05); g.lineTo(-0.46, 0.035); g.quadraticCurveTo(-0.1, 0.1, 0.16, 0.08); g.quadraticCurveTo(0.42, 0.06, 0.54, 0.015); g.fill();
+    for (const [v, x] of [[down, 0.06], [up, 0]]) {
+      const elbow = [x + 0.1, -0.44 * v], tip = [x - 0.12 - 0.62 * swept, -v]; // bordo d'attacco curvo fino al gomito, poi la mano piega indietro
+      g.beginPath(); g.moveTo(x + 0.17, 0); g.quadraticCurveTo(x + 0.22, elbow[1] * 0.7, ...elbow); g.quadraticCurveTo(x + 0.03 - 0.1 * swept, -0.8 * v, ...tip);
+      g.quadraticCurveTo(x - 0.1 - 0.34 * swept, -0.72 * v, x - 0.1 - 0.12 * swept, -0.46 * v); g.quadraticCurveTo(x - 0.14, -0.2 * v, x - 0.17, 0); g.fill();
+    }
   }
   // Tono scuro della scena, per tingere le forme come se fossero sotto la stessa luce.
   function darkTone(c) {
@@ -660,13 +782,76 @@ const Darkroom = (() => {
       lay(c, s, at, 0.0055, 1, "screen");
     } else if (id === "snowfall") {
       // Tre profondità di neve; i fiocchi vicini sono dischi larghi e sfocati.
-      const heading = 1.15 + 0.85 * pick(), cold = g.createLinearGradient(0, 0, 0, h);
-      g.save(); g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(206,212,220)"; g.fillRect(0, 0, w, h); g.restore(); // sotto la neve il cielo pesa: altrimenti i fiocchi non si staccano cold.addColorStop(0, "rgba(190,198,208,.26)"); cold.addColorStop(1, "rgba(196,204,214,.1)"); g.fillStyle = cold; g.fillRect(0, 0, w, h);
+      const heading = 1.15 + 0.85 * pick();
+      g.save(); g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(206,212,220)"; g.fillRect(0, 0, w, h); g.restore(); // sotto la neve il cielo pesa: altrimenti i fiocchi non si staccano
       for (const [count, small, big, soft, travel, alpha, max] of [[900, 0.0009, 0.0022, 0, 0.003, 0.95, 1150], [300, 0.0024, 0.0058, 0, 0.007, 0.95, 760], [44, 0.008, 0.021, 0.0026, 0.012, 0.8, 640]]) {
         const at = sheetFor(c, max), { s, t, W, H, m } = at, D = Math.max(W, H);
         for (let n = 0; n < count; n++) { const r = D * (small + (big - small) * pick() ** 2); t.save(); t.translate(pick() * (W + m) - m / 2, pick() * (H + m) - m / 2); t.rotate(pick() * 3); t.scale(1, 0.7 + 0.3 * pick()); spot(t, 0, 0, r * 1.25, "242,244,247", 0.5 + 0.5 * pick(), 0.6); t.restore(); }
         const moved = smear(s, Math.cos(heading) * D * travel, Math.sin(heading) * D * travel, true); release(s);
         if (big > 0.02) clearSpot(moved, m + fx * W, m + fy * H, Math.min(W, H) * 0.2, Math.min(W, H) * 0.25, 0.2, 0.8); lay(c, moved, at, soft, alpha);
+      }
+    } else if (id === "beads") {
+      glass(c, drawn("beads", c, 1800, pick, [fx, fy]), { clear: 0.0042, mist: 0.012, bend: 0.034, haze: 0.62, shade: 0.8, shine: 0.62 });
+    } else if (id === "drops") {
+      glass(c, drawn("drops", c, 1800, pick, [fx, fy]), { clear: 0.0036, mist: 0.01, bend: 0.075, haze: 0.4, shade: 0.98, shine: 0.85 });
+    } else if (id === "wiper") {
+      glass(c, drawn("wiper", c, 1600, pick, [fx, fy]), { clear: 0.0055, mist: 0.018, bend: 0.04, haze: 0.7, shade: 0.7, shine: 0.6, lift: 0.1 });
+    } else if (id === "orbs") {
+      /* Pulviscolo davanti all'obiettivo, acceso di taglio: dischi allungati e
+         quasi trasparenti, alcuni tagliati a falce dal diaframma. */
+      const at = sheetFor(c, 1100), { s, t, W, H } = at, U = Math.min(W, H), warm = lightTone(c), lean = (pick() - 0.5) * 0.35, cx = 0.35 + 0.5 * pick(), tone = [[0.38, 84, 52, 80], [0.44, 86, 74, 92], [0.5, 84, 54, 38]];
+      for (let n = 0; n < 40; n++) {
+        const x = (cx + (pick() + pick() - 1) * 0.75) * W, y = (0.02 + 0.94 * pick() ** 1.35) * H, r = U * (0.018 + 0.024 * pick()), tall = 1.45 + 0.5 * pick(), [k, a, b, e] = tone[Math.floor(pick() * 2.99)], color = [warm[0] * k + a, warm[1] * k * 0.8 + b, warm[2] * k + e].map(v => Math.round(Math.min(255, v))).join(","), o = 0.09 + 0.5 * pick() ** 1.9;
+        const cell = surface(r * 2.6, r * tall * 2.6), q = ctx(cell), X0 = cell.width / 2, Y0 = cell.height / 2; q.translate(X0, Y0); q.scale(r, r * tall); const f = q.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, "rgba(" + color + "," + o * 0.8 + ")"); f.addColorStop(0.8, "rgba(" + color + "," + o * 0.92 + ")"); f.addColorStop(0.92, "rgba(" + color + "," + Math.min(1, o * 1.3) + ")"); f.addColorStop(1, "rgba(" + color + ",0)"); q.fillStyle = f; q.beginPath(); q.arc(0, 0, 1, 0, 7); q.fill();
+        if (pick() < 0.4) { q.globalCompositeOperation = "destination-out"; q.fillStyle = "rgba(0,0,0," + (0.6 + 0.4 * pick()) + ")"; q.beginPath(); q.arc((pick() > 0.5 ? 1 : -1) * (0.45 + 0.6 * pick()), (pick() - 0.5) * 0.6, 1.02, 0, 7); q.fill(); }
+        t.save(); t.translate(x, y); t.rotate(lean + (pick() - 0.5) * 0.3); t.drawImage(cell, -X0, -Y0); t.restore(); release(cell);
+      }
+      const veiled = copy(s); lay(c, s, at, 0.0009, 0.62); lay(c, veiled, at, 0.0009, 0.5, "screen");
+    } else if (id === "smoke") {
+      /* Fumo: volute chiare che prendono il colore dell'aria attorno, e sotto
+         di esse masse d'ombra. Restano leggibili il soggetto e i controluce. */
+      const map = drawn("smoke", c, 900, pick), { W, H, data } = map, s = surface(W, H), t = ctx(s), im = t.createImageData(W, H), d = im.data, small = reduced(c, 160), air = blur(small, 160 * 0.09), A = { W: air.width, H: air.height, data: ctx(air).getImageData(0, 0, air.width, air.height).data }, r = reader(A, 3, W, H, 4), lit = lightTone(c), low = darkTone(c); release(small); release(air);
+      for (let y = 0; y < H; y++) { r.row(y); for (let x = 0; x < W; x++) {
+        const v = data[y * W + x] * UNIT, a = r.at(x), o = 4 * (y * W + x), l = Matter.step(v, 0.44, 0.92), k = Matter.step(0.42 - v, 0, 0.3), T = l + k; if (T <= 0) continue;
+        const sub = Math.exp(-(((x / W - fx) / 0.2) ** 2 + ((y / H - fy) / 0.24) ** 2)); for (let n = 0; n < 3; n++) d[o + n] = ((a[n] * 0.5 + lit[n] * 0.5 + 16) * l + (a[n] * 0.2 + low[n]) * k) / T; d[o + 3] = 255 * Math.min(1, l * 0.86 + k * 0.74) * (1 - 0.6 * sub);
+      } }
+      t.putImageData(im, 0, 0); g.save(); g.imageSmoothingQuality = "high"; g.drawImage(s, 0, 0, w, h); g.restore(); release(s);
+    } else if (id === "clouds") {
+      /* Doppia esposizione con un cielo: i cumuli si sommano alla scena, fra
+         l'uno e l'altro il fondo cala verso un blu d'inchiostro. */
+      const map = drawn("clouds", c, 1400, pick), { W, H, data } = map, day = surface(W, H), gap = surface(W, H), a = ctx(day), b = ctx(gap), p = a.createImageData(W, H), q = b.createImageData(W, H), D = Math.max(W, H);
+      for (let i = 0; i < W * H; i++) { const x = (i % W) / W, y = (i / W | 0) / H, v = data[i] * UNIT, sub = Math.exp(-(((x - fx) * W / D / 0.17) ** 2 + ((y - fy) * H / D / 0.24) ** 2)), far = Matter.step(Math.hypot(x - 0.5, y - 0.5), 0.2, 0.62); p.data.set([244, 226, 216, 255 * v * (0.8 - 0.42 * sub)], 4 * i); q.data.set([30, 34, 48, 255 * (1 - v) * (0.2 + 0.62 * far) * (1 - 0.8 * sub)], 4 * i); }
+      a.putImageData(p, 0, 0); b.putImageData(q, 0, 0); mix(c, gap, 0.9); mix(c, day, 0.78, "screen"); mix(c, day, 0.16); release(day); release(gap);
+    } else if (id === "gulls") {
+      /* Gabbiani di profilo, ali alzate o raccolte. In alto sono fermi e
+         nitidi, più in basso il mosso li allunga; due o tre passano vicinissimi. */
+      const tone = darkTone(c), dir = pick() > 0.5 ? 1 : -1, lit = lightTone(c), belly = lit.map((v, i) => Math.round(v * 0.55 + tone[i] * 0.45)).join(",");
+      for (const [count, small, big, top, low, soft, travel, slope, alpha, max] of [[19, 0.016, 0.034, 0.08, 0.5, 0, 0.0008, 0, 0.95, 2000], [15, 0.014, 0.028, 0.5, 0.8, 0.0012, 0.013, 1.9, 0.62, 1100], [3, 0.05, 0.075, 0.02, 0.45, 0.0042, 0.012, 1.7, 0.86, 700]]) {
+        const at = sheetFor(c, max), { s, t, W, H, m } = at, D = Math.max(W, H);
+        for (let n = 0; n < count; n++) {
+          const size = D * (small + (big - small) * pick()), near = max === 700, x = near ? (n % 2 ? 0.02 + 0.16 * pick() : 0.82 + 0.17 * pick()) * W : W * (0.06 + 0.88 * pick()), y = H * (top + (low - top) * pick()), beat = pick(), up = 0.5 + 0.62 * beat, down = 0.22 + 0.62 * pick(), swept = 0.05 + 0.5 * pick(), face = t.createLinearGradient(0, -0.3, 0, 0.34);
+          face.addColorStop(0, "rgb(" + tone.join(",") + ")"); face.addColorStop(0.62, "rgb(" + tone.map((v, i) => Math.round(v * 0.7 + lit[i] * 0.2)).join(",") + ")"); face.addColorStop(1, "rgb(" + belly + ")");
+          t.save(); t.translate(x, y); t.scale(size * dir, size); t.rotate((pick() - 0.5) * 0.3); t.fillStyle = face; gull(t, up, pick() > 0.3 ? -down : down, swept); t.restore();
+        }
+        const moved = smear(s, D * travel * Math.cos(slope), D * travel * Math.sin(slope), true); release(s); clearSpot(moved, m + fx * W, m + fy * H, Math.min(W, H) * 0.2, Math.min(W, H) * 0.24, 0.3, max === 2000 ? 0.4 : 0.9); lay(c, moved, at, soft, alpha);
+      }
+    } else if (id === "sleet") {
+      /* Nevischio: grani allungati in ogni direzione, larghi fiocchi sfocati e
+         qualche scia, dove un grano ha attraversato lo scatto. */
+      g.save(); g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(228,226,222)"; g.fillRect(0, 0, w, h); g.restore();
+      for (const [count, small, big, long, soft, alpha, max] of [[150, 0.0014, 0.0032, 2.1, 0.0006, 0.92, 1600], [26, 0.006, 0.013, 1.5, 0.0028, 0.72, 800], [16, 0.0009, 0.0018, 42, 0.0009, 0.42, 1200]]) {
+        const at = sheetFor(c, max), { s, t, W, H, m } = at, D = Math.max(W, H); t.lineCap = "round";
+        for (let n = 0; n < count; n++) { const r = D * (small + (big - small) * pick() ** 2), a = (long > 9 ? 0.45 : 0.9) + (pick() - 0.5) * (long > 9 ? 1.1 : 2.6), len = r * long * (0.4 + pick()), x = pick() * W, y = pick() * H; t.strokeStyle = "rgba(246,246,242," + (0.4 + 0.6 * pick()) + ")"; t.lineWidth = r * 2; t.beginPath(); t.moveTo(x, y); t.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); t.stroke(); }
+        if (big > 0.01) clearSpot(s, m + fx * W, m + fy * H, Math.min(W, H) * 0.18, Math.min(W, H) * 0.22, 0.2, 0.8); lay(c, s, at, soft, alpha);
+      }
+    } else if (id === "tilt") {
+      /* Piano di fuoco inclinato: è nitida una fascia obliqua che passa per il
+         soggetto, il resto si scioglie in dischi, come con un dorso basculante. */
+      const a = (pick() > 0.5 ? 1 : -1) * (0.95 + 0.5 * pick()), band = 0.05 + 0.05 * pick(), nx = -Math.sin(a), ny = Math.cos(a);
+      for (const [r, from, to, max] of [[0.0042, 0, 0.1, 1300], [0.0125, 0.09, 0.3, 960]]) {
+        const s = reduced(c, max), t = ctx(s), W = s.width, H = s.height, D = Math.max(W, H), im = t.getImageData(0, 0, W, H); im.data.set(Matter.disc(im.data, W, H, Math.max(1, D * r)));
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = Math.abs((x - fx * W) / D * nx + (y - fy * H) / D * ny) - band * (1 + 0.6 * Math.max(0, fy - y / H)); im.data[4 * (y * W + x) + 3] = 255 * Matter.step(q, from, to); }
+        t.putImageData(im, 0, 0); mix(c, s); release(s);
       }
     }
   }
@@ -746,13 +931,20 @@ const Darkroom = (() => {
     const pick = picker(def, l);
     if (fx.detail) detail(c, fx.detail);
     if (fx.soft) soften(c, fx.soft);
+    if (fx.oil) oil(c, fx.oil);
     if (fx.edgeBlur) edgeBlur(c, fx.edgeBlur);
     if (fx.fringe) fringe(c, fx.fringe);
     if (fx.bloom) glow(c, { amount: fx.bloom * 0.8, threshold: 105, radius: 0.03 });
     if (fx.halation) glow(c, { amount: fx.halation, threshold: 132, radius: 0.024, color: [255, 72, 28] });
+    if (fx.wash) wash(c, fx.wash, pick() > 0.5);
     if (fx.mottle) mottle(c, fx.mottle, fx.mottleColor, pick);
+    if (fx.stain) stain(c, fx.stain, pick, fx.stainTone);
+    if (fx.peel) peel(c, fx.peel, pick);
+    if (fx.weave) weave(c, fx.weave);
+    if (fx.brush) brush(c, fx.brush, pick);
     if (fx.leak) leak(c, fx.leak, pick);
     if (fx.vignette) vignette(c, fx.vignette);
+    if (fx.scrape) scrape(c, fx.scrape, pick, fx.scrapeDark);
     if (fx.dust) dust(c, fx.dust, pick);
     if (fx.deep) denseGrain(c, fx.deep, fx.deepSize || 1, grainSeed(l), !!def.mono);
     if (fx.grain) grain(c, fx.grain, fx.grainSize || 1, def.mono ? 0 : (fx.chroma === undefined ? 0.5 : fx.chroma), grainSeed(l));
