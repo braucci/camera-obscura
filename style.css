@@ -313,6 +313,7 @@ details[open] > summary > i:last-child { transform: rotate(180deg); }
 .row { flex-wrap: wrap; gap: 4px 18px; }
 .panel > .row { margin-top: 10px; }
 .group h2 { margin-bottom: 12px; }
+.group.fields > .subtle { justify-self: start; margin-bottom: 8px; }
 .field { display: block; margin: 0 0 13px; font-size: .86rem; }
 .field select, .field input { display: block; width: 100%; min-height: 36px; margin-top: 5px; padding: 6px 10px; border: 1px solid #4a4744; border-radius: 4px; background: var(--raised); color: var(--paper); font-size: .9rem; }
 .field select { padding-right: 32px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23c7c2b8' stroke-width='1.5'/%3E%3C/svg%3E"); background-position: right 10px center; background-repeat: no-repeat; }

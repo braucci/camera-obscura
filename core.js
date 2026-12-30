@@ -6,7 +6,7 @@
  * (vedi test/core.test.js), senza bisogno di un browser.
  */
 const Core = (() => {
-  const VERSION = "2.5.0";
+  const VERSION = "2.6.0";
 
   const clamp = (n, lo = 0, hi = 255) => (n < lo ? lo : n > hi ? hi : n);
   const smooth = t => t * t * (3 - 2 * t);
@@ -171,33 +171,33 @@ const Core = (() => {
 
   /* Ingombro di una cornice attorno a un'immagine w×h.
      I margini sono proporzionali al lato corto, quindi la cornice ha lo
-     stesso aspetto in anteprima e in esportazione. */
-  function frameBox(w, h, type) {
-    const u = Math.min(w, h);
+     stesso aspetto in anteprima e in esportazione. «bed» è il piano su cui
+     poggia: se c'è, attorno all'oggetto ne resta visibile una striscia m. */
+  function frameBox(w, h, type, bed = "none") {
+    const u = Math.min(w, h), m = type === "none" || bed === "none" ? 0 : Math.max(1, Math.round(0.034 * u));
     let l = 0, t = 0, r = 0, b = 0;
-    if (type === "white") l = t = r = b = 0.055 * u;
-    else if (type === "rough") l = t = r = b = 0.08 * u;
-    else if (type === "instant") { l = t = r = 0.062 * u; b = 0.235 * u; }
-    else if (type === "120") { l = t = r = 0.06 * u; b = 0.1 * u; }
-    else if (type === "135") { // 24 mm di fotogramma su 35 mm di pellicola
-      const mm = u / 24;
-      if (w >= h) { t = b = 5.5 * mm; l = r = 1.4 * mm; } else { l = r = 5.5 * mm; t = b = 1.4 * mm; }
+    if (type === "white") l = t = r = b = 0.062 * u + m;
+    else if (type === "rough") l = t = r = b = 0.098 * u + m;
+    else if (type === "instant") { l = r = 0.064 * u + m; t = 0.072 * u + m; b = 0.262 * u + m; } // il serbatoio dei reagenti sta sotto
+    else if (type === "120" || type === "135") { // fotogramma di 24 mm su 35, oppure di 56 mm su 61
+      const mm = u / (type === "135" ? 24 : 56), side = (type === "135" ? 5.5 : 2.6) * mm + m, end = (type === "135" ? 3.7 : 6.2) * mm; // ai capi si vede l'inizio dei fotogrammi vicini
+      if (w >= h) { t = b = side; l = r = end; } else { l = r = side; t = b = end; }
     }
     l = Math.round(l); t = Math.round(t); r = Math.round(r); b = Math.round(b);
-    return { W: w + l + r, H: h + t + b, x: l, y: t, w, h };
+    return { W: w + l + r, H: h + t + b, x: l, y: t, w, h, m };
   }
 
   /* Dimensioni finali: «max» limita il lato lungo dell'intera stampa,
      cornice compresa (0 = pixel nativi dell'area ritagliata). */
-  function layout(sw, sh, crop, frame = "none", max = 0) {
-    const d = geometry(sw, sh, crop), full = frameBox(d.w, d.h, frame);
+  function layout(sw, sh, crop, frame = "none", max = 0, bed = "none") {
+    const d = geometry(sw, sh, crop), full = frameBox(d.w, d.h, frame, bed);
     let k = max ? Math.min(1, max / Math.max(full.W, full.H)) : 1, iw, ih, box;
     for (;;) { // gli arrotondamenti dei margini possono sforare di un pixel: si stringe finché rientra
-      iw = Math.max(1, Math.round(d.w * k)); ih = Math.max(1, Math.round(d.h * k)); box = frameBox(iw, ih, frame);
+      iw = Math.max(1, Math.round(d.w * k)); ih = Math.max(1, Math.round(d.h * k)); box = frameBox(iw, ih, frame, bed);
       if (!max || Math.max(box.W, box.H) <= max || (iw === 1 && ih === 1)) break;
       k *= 0.999;
     }
-    return { iw, ih, W: box.W, H: box.H, x: box.x, y: box.y };
+    return { iw, ih, W: box.W, H: box.H, x: box.x, y: box.y, m: box.m };
   }
 
   /* Ampiezza della grana densa in funzione della luminanza (0…1), relativa
@@ -209,7 +209,7 @@ const Core = (() => {
   const blank = () => ({
     light: (typeof Develop !== "undefined" ? Develop : require("./develop.js")).blank(),
     film: { grain: 0, grainSize: 50, grainDeep: 0, halation: 0, bloom: 0, fade: 0, leak: 0, dust: 0, vignette: 0,
-            frame: "none", edge: "RAUCCI 400", sign: false, signature: "Biagio Raucci", seed: 4117 },
+            frame: "none", frameSeed: 1, wear: 45, bed: "light", edge: "RAUCCI 400", sign: false, signature: "Biagio Raucci", seed: 4117 },
     crop: { ratio: "original", zoom: 100, x: 50, y: 50, rotation: 0, angle: 0, flip: false },
     ascii: { palette: "color", set: "classic", cols: 175, light: false },
     layers: [], lastSequence: 0,

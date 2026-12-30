@@ -14,19 +14,20 @@
   <title>Camera Obscura — Atelier di Biagio Raucci</title>
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./style.css?v=2.5.0">
-  <script defer src="./demo.js?v=2.5.0"></script>
-  <script defer src="./core.js?v=2.5.0"></script>
-  <script defer src="./develop.js?v=2.5.0"></script>
-  <script defer src="./zones.js?v=2.5.0"></script>
-  <script defer src="./looks.js?v=2.5.0"></script>
-  <script defer src="./matter.js?v=2.5.0"></script>
-  <script defer src="./engine.js?v=2.5.0"></script>
-  <script defer src="./recipes.js?v=2.5.0"></script>
-  <script defer src="./pages.js?v=2.5.0"></script>
-  <script defer src="./retouch.js?v=2.5.0"></script>
-  <script defer src="./desk.js?v=2.5.0"></script>
-  <script defer src="./app.js?v=2.5.0"></script>
+  <link rel="stylesheet" href="./style.css?v=2.6.0">
+  <script defer src="./demo.js?v=2.6.0"></script>
+  <script defer src="./core.js?v=2.6.0"></script>
+  <script defer src="./develop.js?v=2.6.0"></script>
+  <script defer src="./zones.js?v=2.6.0"></script>
+  <script defer src="./looks.js?v=2.6.0"></script>
+  <script defer src="./matter.js?v=2.6.0"></script>
+  <script defer src="./frames.js?v=2.6.0"></script>
+  <script defer src="./engine.js?v=2.6.0"></script>
+  <script defer src="./recipes.js?v=2.6.0"></script>
+  <script defer src="./pages.js?v=2.6.0"></script>
+  <script defer src="./retouch.js?v=2.6.0"></script>
+  <script defer src="./desk.js?v=2.6.0"></script>
+  <script defer src="./app.js?v=2.6.0"></script>
 </head>
 <body>
 
@@ -197,6 +198,9 @@
     <button id="reseed" class="subtle" title="Cambia la disposizione di grana, polvere e infiltrazioni"><i data-icon="dice"></i>Nuova disposizione</button>
     <div class="group fields">
       <label class="field">Cornice<select id="frame"></select></label>
+      <label class="field" id="bed-field" hidden>Piano d’appoggio<select id="bed"><option value="light">Piano chiaro</option><option value="dark">Piano scuro</option><option value="none">Nessuno, a filo</option></select></label>
+      <div id="wear-field" hidden></div>
+      <button id="reframe" class="subtle" hidden title="Stessa cornice, altri difetti: tinta, bordi, graffi, impronte"><i data-icon="dice"></i>Un’altra cornice</button>
       <label class="field" id="edge-field" hidden>Scritta di bordo<input id="edge" maxlength="28" autocomplete="off" spellcheck="false"></label>
       <label class="toggle">Firma<input id="sign-on" type="checkbox" role="switch"></label>
       <label class="field" id="sign-field" hidden>Testo della firma<input id="signature" maxlength="48" autocomplete="off"></label>
@@ -314,6 +318,7 @@
     <li>In <em>Zone</em> ritocchi solo una parte della foto. Il pennello resta della stessa grandezza sullo schermo: ingrandisci la foto per i dettagli. Con due dita sposti e ingrandisci anche mentre dipingi.</li>
     <li>Ogni livello ha una <em>Maschera</em>: dipingi dove vuoi toglierlo, per esempio la condensa da un volto. Negli effetti che girano attorno a un punto, <em>Indica il soggetto</em> lo sceglie con un tocco.</li>
     <li><em>Pagina</em> compone dittici, trittici, griglie e fogli di provini. Aggiungi uno sviluppo, apri un’altra foto, aggiungi anche quella: la raccolta resta finché non chiudi l’app.</li>
+    <li>Le cornici, nel pannello <em>Pellicola</em>, sono ogni volta diverse: <em>Un’altra cornice</em> ne pesca una nuova, <em>Usura</em> la invecchia.</li>
     <li>In <em>Ricette</em> trovi abbinamenti pronti e salvi lo sviluppo corrente per usarlo su ogni foto; il file delle ricette si porta da un dispositivo all’altro.</li>
   </ul>
   <label class="toggle">Ingrandisci la foto mentre muovo un cursore<input id="grow" type="checkbox" role="switch"></label>

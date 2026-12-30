@@ -2,6 +2,17 @@
 
 Il progetto segue il versionamento semantico.
 
+## 2.6.0 — 30 dicembre 2026
+
+Le cornici diventano oggetti, ogni volta diversi.
+
+- **Istantanea** rifatta: cartoncino con grana e rilievo, serbatoio dei reagenti, segni dei rulli, sviluppo irregolare ai margini, angoli vissuti, impronte.
+- **Striscia 35 mm** e **Medio formato** rifatti: scritte impresse a luce, numeri, codice a barre, perforazioni che lasciano vedere il piano, fotogrammi vicini, righe di trascinamento, fori strappati, infiltrazioni, taglio di forbici.
+- **Margine bianco** su carta fotografica, a volte dentellata; **Portanegativi limato** con profilo irregolare e colpi di lima.
+- Nuovi comandi: **Un’altra cornice**, **Usura**, **Piano d’appoggio** (chiaro, scuro, nessuno).
+- La firma sulla carta sembra scritta a penna.
+- Le cornici sono più ampie di prima: a parità di lato lungo la foto risulta un poco più piccola. *Nessuno, a filo* recupera parte dello spazio.
+
 ## 2.5.0 — 30 dicembre 2026
 
 Vetro bagnato, lastre graffiate, aria. I trattamenti passano da 76 a 104.

@@ -2,7 +2,7 @@
 
 Atelier fotografico di Biagio Raucci. Una camera oscura nel browser: si apre una fotografia, la si sviluppa come su pellicola e la si esporta. Tutti i calcoli avvengono sul dispositivo; nessuna immagine lascia il computer, il tablet o il telefono.
 
-Versione 2.5.0 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
+Versione 2.6.0 · [novità](CHANGELOG.md) · [documentazione tecnica](README-progetto.md)
 
 ## Avvio
 
@@ -113,7 +113,16 @@ La famiglia **Ricette**, nel pannello Provini, raccoglie le tue ricette, tre pro
 
 ## Cornici e firma
 
-In **Pellicola** si sceglie la cornice: margine bianco, portanegativi limato, striscia 35 mm con perforazioni, medio formato, istantanea. Le cornici fotografiche portano una scritta di bordo personalizzabile (in partenza `RAUCCI 400`); la firma, in corsivo, va sul margine della carta o nell’angolo dell’immagine. Scritta, firma e formato di esportazione preferito restano memorizzati.
+In **Pellicola** si sceglie la cornice: margine bianco, portanegativi limato, striscia 35 mm, medio formato, istantanea. Non sono bordi disegnati sempre uguali ma oggetti, e ogni volta ne esce un esemplare diverso:
+
+- **Istantanea**: cartoncino con la sua grana, serbatoio dei reagenti in basso, segni dei rulli, sviluppo che non arriva ai margini, angoli vissuti, impronte. Con il ritaglio 1:1 ha le proporzioni più vicine al vero.
+- **Striscia 35 mm** e **Medio formato**: base scura, perforazioni, scritte di bordo impresse a luce, numeri e codice a barre, pezzi dei fotogrammi vicini, righe di trascinamento, qualche infiltrazione. A volte la striscia finisce con un taglio di forbici.
+- **Margine bianco**: carta fotografica, a volte dentellata come negli anni Cinquanta.
+- **Portanegativi limato**: bordo nero irregolare con i colpi di lima.
+
+**Un’altra cornice** pesca un esemplare diverso dello stesso tipo. **Usura** va dall’oggetto appena uscito dalla scatola a quello dimenticato in un cassetto. **Piano d’appoggio** lo posa su un fondo chiaro o scuro, che si vede anche dai fori della pellicola; *Nessuno, a filo* rifila la cornice al bordo del file.
+
+La scritta di bordo della pellicola è personalizzabile (in partenza `RAUCCI 400`); la firma, in corsivo, va sul margine della carta o nell’angolo dell’immagine. Scritta, firma e formato di esportazione preferito restano memorizzati.
 
 ## Pubblicazione su GitHub Pages
 

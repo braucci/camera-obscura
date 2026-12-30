@@ -1,6 +1,6 @@
 # Camera Obscura — documentazione tecnica
 
-Versione 2.5.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
+Versione 2.6.0. Questo documento descrive l’architettura, i modelli numerici dei trattamenti, i loro limiti di validità e il modo di estendere il catalogo.
 
 ## 1. Struttura
 
@@ -13,25 +13,27 @@ Versione 2.5.0. Questo documento descrive l’architettura, i modelli numerici d
 | `matter.js` | Superfici: rumore, acqua sul vetro, macchie, scaglie, setole, nuvole, fumo, pittura, sfocatura a disco | no |
 | `looks.js` | Catalogo dei trattamenti, soli dati | no |
 | `recipes.js` | Famiglie delle ricette casuali e ricette pronte | solo `crypto` per i semi |
-| `engine.js` | Motore su canvas 2D: sfocature, grana, aloni, effetti ottici, cornici, resa completa | sì |
+| `frames.js` | Cornici: carta, istantanea, pellicola, bordo limato, firma | sì, tranne la geometria |
+| `engine.js` | Motore su canvas 2D: sfocature, grana, aloni, effetti ottici, resa completa | sì |
 | `app.js` | Interfaccia: stato, cronologia, pannelli, anteprima, esportazione, ricette personali | sì |
 | `retouch.js` | Pannello Zone, maschere dei livelli, gesti sulla foto, soggetto | sì |
 | `desk.js` | Tavolo d’impaginazione | sì |
 | `demo.js` | Foto dimostrativa incorporata (funziona anche aprendo il file da disco) | — |
 | `style.css`, `index.html` | Aspetto e struttura della pagina | — |
-| `test/*.test.js` | Prove automatiche di nucleo, superfici, sviluppo, zone e impaginazione | no |
+| `test/*.test.js` | Prove automatiche di nucleo, superfici, cornici, sviluppo, zone e impaginazione | no |
 
 La separazione fra i moduli puri e quelli che usano il DOM segue la stessa disciplina degli altri progetti: la matematica si collauda senza schermo.
 
 ```
 node test/core.test.js
 node test/matter.test.js
+node test/frames.test.js
 node test/develop.test.js
 node test/zones.test.js
 node test/pages.test.js
 ```
 
-Le sedici prove del nucleo verificano, fra l’altro, che una curva per punti crescenti resti crescente, che una pellicola neutra non alteri i pixel, che ogni voce del catalogo si compili, che le ricette citino solo trattamenti esistenti e che nessuna cornice superi il lato lungo richiesto. Le otto delle superfici controllano che lo stesso seme dia lo stesso disegno, che il disegno non dipenda dalla risoluzione e che una goccia capovolga la scena. Le quattordici dello sviluppo controllano che lo stato neutro restituisca la foto di partenza, che nessun comando inverta la scala dei grigi, che i comandi di colore non tingano i grigi, che +1 EV raddoppi la luce lineare e che una ricetta guasta torni neutra. Le dieci delle zone controllano che la trasformazione foto → ritaglio si inverta, che il pennello raggiunga la copertura dichiarata e che le maniglie seguano il dito; le dieci dell’impaginazione, che su 2160 combinazioni nessuna foto esca dalla pagina, si sovrapponga o si deformi.
+Le sedici prove del nucleo verificano, fra l’altro, che una curva per punti crescenti resti crescente, che una pellicola neutra non alteri i pixel, che ogni voce del catalogo si compili, che le ricette citino solo trattamenti esistenti e che nessuna cornice superi il lato lungo richiesto. Le otto delle superfici controllano che lo stesso seme dia lo stesso disegno, che il disegno non dipenda dalla risoluzione e che una goccia capovolga la scena. Le cinque delle cornici controllano che il contorno resti vicino al rettangolo, che le perforazioni abbiano il passo giusto e che la foto non cambi proporzioni. Le quattordici dello sviluppo controllano che lo stato neutro restituisca la foto di partenza, che nessun comando inverta la scala dei grigi, che i comandi di colore non tingano i grigi, che +1 EV raddoppi la luce lineare e che una ricetta guasta torni neutra. Le dieci delle zone controllano che la trasformazione foto → ritaglio si inverta, che il pennello raggiunga la copertura dichiarata e che le maniglie seguano il dito; le dieci dell’impaginazione, che su 2160 combinazioni nessuna foto esca dalla pagina, si sovrapponga o si deformi.
 
 I file sono script classici e non moduli ES: i moduli non si caricano da `file://`, e l’app deve aprirsi anche con un doppio clic.
 
@@ -45,7 +47,7 @@ Anteprima ed esportazione chiamano la stessa funzione `Darkroom.render(img, stat
 
 L’anteprima è calcolata alla dimensione effettiva della foto sullo schermo, tenendo conto della densità dei pixel (fino a 2×) e dello zoom, con un massimo di 2600 px sul lato lungo. Durante il trascinamento di un cursore il lato lungo è limitato a 1100 px e scende fino a 520 px se il dispositivo non regge circa dieci fotogrammi al secondo; 260 ms dopo l’ultima bozza arriva la risoluzione piena. Lo sviluppo già calcolato si conserva, così i cursori dei livelli ripartono da un’immagine pronta. Il ritaglio della sorgente è conservato in memoria finché non cambia.
 
-Tempi misurati in Chrome su una sorgente simulata di 6000 × 4000 px, con due livelli, grana, alonatura e cornice 35 mm: bozza 87 ms, anteprima a 1900 px 265 ms, esportazione a piena risoluzione (6466 × 5834 px) 2,6 s. Sono valori indicativi: dipendono dal dispositivo.
+Tempi misurati in Chrome su una sorgente simulata di 6000 × 4000 px, con due livelli, grana, alonatura e cornice 35 mm: bozza 87 ms, anteprima a 1900 px 265 ms, esportazione a piena risoluzione 2,6 s (misure della 2.4; per le cornici attuali vedi la sezione 8). Sono valori indicativi: dipendono dal dispositivo.
 
 ## 3. Lo sviluppo
 
@@ -201,7 +203,21 @@ k = cos α + sin α · max(w/h, h/w)
 
 che è il minimo per cui il rettangolo ruotato copre ancora il riquadro w × h. Esempio: formato 3:2 e α = 5°, k = 0,9962 + 0,0872 · 1,5 ≈ 1,127: il campo inquadrato si riduce a 1/k ≈ 88,7 % per lato.
 
-Le cornici ampliano l’immagine. La striscia 35 mm è in scala con il formato reale: il lato corto vale 24 mm, la pellicola 35 mm, quindi 5,5 mm di margine per parte con fori di 1,98 × 2,79 mm a passo 4,75 mm. Esempio: ritaglio di 6000 × 4000 px, 1 mm = 4000 / 24 ≈ 166,7 px, margine 917 px, stampa finale 6466 × 5834 px. Il lato lungo scelto in esportazione comprende la cornice.
+Le cornici ampliano l’immagine; il lato lungo scelto in esportazione le comprende. La pellicola è in scala con il formato reale: nel 35 mm il lato corto della foto vale 24 mm e la striscia 35 mm, quindi 5,5 mm di margine per parte, con fori di 1,98 × 2,79 mm a passo 4,75 mm; nel medio formato 56 mm su 61. Il piano d’appoggio aggiunge attorno all’oggetto una striscia pari al 3,4 % del lato corto. Esempio: ritaglio di 6000 × 4000 px, 1 mm = 4000 / 24 ≈ 166,7 px. In altezza 4000 + 2 · (917 + 136) = 6106 px; in lunghezza 6000 + 2 · 3,7 mm ≈ 7234 px, perché ai capi si vede l’inizio dei fotogrammi vicini.
+
+### Cornici come oggetti (`frames.js`)
+
+Una cornice è fatta di due strati, con la foto in mezzo: sotto il piano, l’ombra e l’oggetto; sopra il bordo della finestra, i difetti di sviluppo, i graffi. La foto resta dritta: storti di qualche decimo di grado sono i bordi dell’oggetto, così le coordinate di zone e soggetto non cambiano. `frameSeed` decide l’esemplare, `wear` quanto si notano i danni.
+
+- **Contorno** (`outline`): quattro lati ondulati con due frequenze di rumore, angoli di raggio diverso, spostati fino allo 0,3 % del lato corto; la dentellatura aggiunge un profilo a denti irregolari.
+- **Carta** (`stock`): grana, rilievo in luce radente (differenza fra due letture del rumore spostate di poco), disuniformità ampie, ingiallimento che decresce dai margini con legge esponenziale.
+- **Sviluppo disuguale** (`chemistry`): la distanza dal margine a cui arriva la pasta dei reagenti è un rumore per lato; oltre quella linea resta la frangia chiara, sulla linea un orlo bruno.
+- **Pellicola** (`strip`): si disegna distesa e poi si ruota. Fori e strappi si tolgono da entrambi gli strati, quindi mostrano il piano. Le scritte sono impresse con un alone e densità variabile. La foto sconfina di circa 1 mm nel bordo nero, sfocata e sommata in «screen», come fa la luce nell’emulsione.
+- **Fotogrammi vicini**: strisce della stessa foto prese in un altro punto. L’app non conosce gli scatti precedenti: è una finzione dichiarata.
+
+Limiti: nessuna simulazione di materiali reali, i parametri sono scelti a occhio; i codici sul bordo sono casuali e non identificano prodotti.
+
+Gli strati si calcolano al massimo a 3000 px di lato lungo e si ingrandiscono nel file. I due più recenti restano in memoria. Tempi in Chrome senza accelerazione grafica, foto simulata di 6000 × 4000 px: prima anteprima a 1500 px fra 0,4 e 0,9 s, successive fra 4 e 20 ms; piena risoluzione fra 1,2 e 3,4 s. Scarto medio fra anteprima e file, ridotti a 400 px: fra 1,1 e 1,7 livelli su 255.
 
 ## 9. Disposizione della pagina
 

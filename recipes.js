@@ -86,7 +86,7 @@ const Recipes = (() => {
       for (const [key, range] of Object.entries(family.light || {})) light[key] = between(...range);
       for (const [key, range] of Object.entries(family.film || {})) film[key] = Array.isArray(range) ? between(...range) : range;
       const layers = family.layers.map(([id, min, max]) => ({ id, strength: between(min, max), variation: between(35, 90), seed: crypto.getRandomValues(new Uint32Array(1))[0] }));
-      film.seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      film.seed = crypto.getRandomValues(new Uint32Array(1))[0]; film.frameSeed = crypto.getRandomValues(new Uint32Array(1))[0];
       if (family.ascii) { ascii.cols = between(80, 185); ascii.palette = ["color", "mono", "amber"][between(0, 2)]; ascii.set = ["classic", "fine"][between(0, 1)]; }
       out.push({ name: family.name, light, film, ascii, layers });
     }
@@ -94,7 +94,7 @@ const Recipes = (() => {
   }
   // Ricette pronte, costruite a ogni chiamata: chi le applica può modificarle.
   const ready = () => fixed.map(f => {
-    const { light, film, ascii } = Core.blank(); Object.assign(light, f.light); film.seed = f.seed;
+    const { light, film, ascii } = Core.blank(); Object.assign(light, f.light); film.seed = film.frameSeed = f.seed;
     return { name: f.name, light, film, ascii, layers: f.layers.map(([id, strength], i) => ({ id, strength, variation: 70, seed: f.seed + i * 7919 })) };
   });
   return { families, draw, ready };

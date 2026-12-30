@@ -307,7 +307,11 @@
   ].forEach(([k, label, min, max, format, def]) => slider($("film-sliders"), { label, min, max, format, def }, { get: () => state.film[k], set: v => (state.film[k] = v) }));
   for (const [value, label] of Core.FRAMES) $("frame").add(new Option(label, value));
   $("reseed").onclick = () => mutate(() => (state.film.seed = seed()));
-  $("frame").onchange = () => mutate(() => (state.film.frame = $("frame").value));
+  // Ogni cornice scelta è un esemplare nuovo, su un piano adatto; «Un'altra cornice» ne pesca uno diverso.
+  $("frame").onchange = () => mutate(() => Object.assign(state.film, { frame: $("frame").value, frameSeed: seed(), bed: Frames.defaultBed($("frame").value) }));
+  $("bed").onchange = () => mutate(() => (state.film.bed = $("bed").value));
+  $("reframe").onclick = () => mutate(() => (state.film.frameSeed = seed()));
+  slider($("wear-field"), { label: "Usura", full: "Usura della cornice", min: 0, max: 100, format: pct, def: 45 }, { get: () => state.film.wear, set: v => (state.film.wear = v) });
   $("edge").onchange = () => mutate(() => { state.film.edge = prefs.edge = $("edge").value.trim(); savePrefs(); });
   $("signature").onchange = () => mutate(() => { state.film.signature = prefs.signature = $("signature").value.trim(); savePrefs(); });
   $("sign-on").onchange = () => mutate(() => { state.film.sign = prefs.sign = $("sign-on").checked; savePrefs(); });
@@ -670,7 +674,7 @@
       if (draftPending) { const want = Math.max(520, Math.min(1100, max * Math.sqrt(95 / Math.max(20, performance.now() - started)))); if (Math.abs(want / draftSide - 1) > 0.25) draftSide = Math.round(want / 20) * 20; }
       p.width = c.width; p.height = c.height; D.ctx(p).drawImage(c, 0, 0); D.release(c);
       if (view === "split" || peek) { // l'originale si ricalcola solo se cambiano ritaglio, cornice o scala
-        const key = max + "|" + JSON.stringify(state.crop) + "|" + state.film.frame, b = $("before");
+        const f = state.film, key = max + "|" + JSON.stringify([state.crop, f.frame, f.bed, f.frameSeed, f.wear, f.edge]), b = $("before");
         if (key !== beforeKey || b.width !== p.width) { const o = D.render(img, state, max, true); b.width = o.width; b.height = o.height; D.ctx(b).drawImage(o, 0, 0); D.release(o); beforeKey = key; }
       }
       if (tab === "light") { measure(p); histogram(); if (!pull) drawCurve(); } else counts = null;
@@ -745,7 +749,7 @@
   }
 
   /* ---------- Ricette: personali (salvate nel browser) e casuali ---------- */
-  const FILM_KEYS = ["grain", "grainSize", "grainDeep", "halation", "bloom", "fade", "leak", "dust", "vignette"];
+  const FILM_KEYS = ["grain", "grainSize", "grainDeep", "halation", "bloom", "fade", "leak", "dust", "vignette", "wear"];
   // Ricostruisce una ricetta da dati esterni tenendo solo ciò che il motore conosce.
   function cleanRecipe(raw) {
     if (!raw || typeof raw.name !== "string" || !Array.isArray(raw.layers)) return null;
@@ -755,6 +759,7 @@
     if (raw.light && !raw.light.mix) light.exposure = Math.round(num(light.exposure * 2.2, -300, 300, 0));
     for (const k of FILM_KEYS) film[k] = num(raw.film && raw.film[k], 0, 100, b.film[k]);
     if (raw.film && Core.FRAMES.some(f => f[0] === raw.film.frame)) film.frame = raw.film.frame;
+    film.frameSeed = num(raw.film && raw.film.frameSeed, 0, 4294967295, 1) >>> 0; film.bed = raw.film && ["light", "dark", "none"].includes(raw.film.bed) ? raw.film.bed : Frames.defaultBed(film.frame);
     film.seed = num(raw.film && raw.film.seed, 0, 4294967295, film.seed) >>> 0;
     const cleanAscii = a => ({ palette: ["color", "mono", "amber", "green"].includes(a && a.palette) ? a.palette : "color", set: ["classic", "fine", "binary"].includes(a && a.set) ? a.set : "classic", cols: num(a && a.cols, 24, 300, 175), light: !!(a && a.light) });
     const layers = raw.layers.filter(l => l && D.byId[l.id]).slice(0, 24).map(l => {
@@ -834,7 +839,7 @@
     const a = asciiSettings(), f = state.film;
     $("ratio").value = state.crop.ratio; $("ascii-palette").value = a.palette; $("ascii-set").value = a.set; $("ascii-light").checked = a.light;
     $("ascii-options").hidden = !activeLayers().some(l => l.id === "ascii");
-    $("frame").value = f.frame; $("edge").value = f.edge; $("edge-field").hidden = !["135", "120"].includes(f.frame);
+    $("frame").value = f.frame; $("edge").value = f.edge; $("edge-field").hidden = !["135", "120"].includes(f.frame); $("bed").value = f.bed; for (const id of ["bed-field", "wear-field", "reframe"]) $(id).hidden = f.frame === "none";
     $("sign-on").checked = f.sign; $("signature").value = f.signature; $("sign-field").hidden = !f.sign;
     syncLayers(); retouch.sync(); syncCardStatus(); refreshRecipes(); arrange(); schedule();
   }

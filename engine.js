@@ -74,7 +74,7 @@ const Darkroom = (() => {
   /* Ritaglio                                                            */
   /* ------------------------------------------------------------------ */
   const sourceSize = img => [img.naturalWidth || img.width, img.naturalHeight || img.height];
-  const layoutOf = (img, state, max = 0) => Core.layout(...sourceSize(img), state.crop, state.film.frame, max);
+  const layoutOf = (img, state, max = 0) => Core.layout(...sourceSize(img), state.crop, state.film.frame, max, state.film.bed);
 
   function base(img, crop, w, h) {
     const out = surface(w, h), g = ctx(out); g.imageSmoothingQuality = "high";
@@ -974,10 +974,9 @@ const Darkroom = (() => {
   /* ------------------------------------------------------------------ */
   /* Cornici e firma                                                     */
   /* ------------------------------------------------------------------ */
-  const PAPER = "#f3efe6", REBATE = "#0b0b0b", EDGE = "#e3a43a";
-  const frameBackground = type => (["white", "rough", "instant"].includes(type) ? PAPER : REBATE);
-  const serif = (px, italic) => (italic ? "italic " : "") + "400 " + px + "px Fraunces, 'Iowan Old Style', Palatino, Georgia, serif";
-  const mono = px => "600 " + px + "px 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace";
+  // Le cornici sono oggetti disegnati da frames.js; qui resta la striscia dei fogli di provini.
+  const EDGE = "#e3a43a", mono = px => "600 " + px + "px 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace";
+  const workshop = Frames.create({ surface, ctx, release, reduced, blur, pixels, spot });
 
   /* Striscia perforata lungo l'asse x, di lunghezza «len» e altezza
      5,5 mm in scala. Fori KS: 1,98 × 2,79 mm, passo 4,75 mm, a 2 mm dal
@@ -1002,88 +1001,13 @@ const Darkroom = (() => {
     }
   }
 
-  // Bordo nero irregolare del portanegativi allargato a lima.
-  function roughBorder(g, b, rand) {
-    const u = Math.min(b.w, b.h), d = u * 0.016, step = u * 0.014;
-    g.fillStyle = REBATE; g.beginPath();
-    const side = (x0, y0, x1, y1, nx, ny) => {
-      const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / step));
-      for (let i = 0; i <= n; i++) {
-        const t = i / n, o = d * (0.55 + 0.9 * rand());
-        g.lineTo(x0 + (x1 - x0) * t + nx * o, y0 + (y1 - y0) * t + ny * o);
-      }
-    };
-    const x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h;
-    g.moveTo(x0 - d, y0 - d); side(x0, y0, x1, y0, 0, -1); side(x1, y0, x1, y1, 1, 0); side(x1, y1, x0, y1, 0, 1); side(x0, y1, x0, y0, -1, 0);
-    g.closePath(); g.fill();
-  }
-  // Morde il bordo interno: il nero invade di poco l'immagine, mai in linea retta.
-  function roughInner(g, b, rand) {
-    const u = Math.min(b.w, b.h), step = u * 0.006;
-    g.fillStyle = REBATE;
-    for (const [x0, y0, x1, y1] of [[b.x, b.y, b.x + b.w, b.y], [b.x + b.w, b.y, b.x + b.w, b.y + b.h], [b.x + b.w, b.y + b.h, b.x, b.y + b.h], [b.x, b.y + b.h, b.x, b.y]]) {
-      const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / step);
-      for (let i = 0; i <= n; i++) {
-        const t = i / n, r = u * (0.0015 + 0.004 * rand() * rand());
-        g.beginPath(); g.arc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, 0, Math.PI * 2); g.fill();
-      }
-    }
-  }
-
-  function signatureMark(g, film, b, W, H) {
-    const text = (film.signature || "").trim();
-    if (!film.sign || !text) return;
-    const u = Math.min(b.w, b.h), onPaper = ["white", "rough", "instant"].includes(film.frame);
-    g.save(); g.textAlign = "right"; g.textBaseline = "alphabetic";
-    if (onPaper) {
-      const margin = H - (b.y + b.h), size = film.frame === "instant" ? u * 0.052 : Math.min(u * 0.026, margin * 0.5);
-      g.font = serif(size, true); g.fillStyle = "rgba(48,43,38,.82)";
-      g.fillText(text, b.x + b.w - (film.frame === "instant" ? u * 0.02 : 0), b.y + b.h + margin * (film.frame === "instant" ? 0.58 : 0.5) + size * 0.34);
-    } else {
-      const size = u * 0.027; g.font = serif(size, true);
-      g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = size * 0.5; g.fillStyle = "rgba(244,240,232,.78)";
-      g.fillText(text, b.x + b.w - u * 0.028, b.y + b.h - u * 0.03);
-    }
-    g.restore();
-  }
-
   /* Monta l'immagine sviluppata nella cornice scelta. In modalità «plain»
-     (usata per l'originale) lascia solo il fondo, così il confronto resta
-     perfettamente a registro. */
+     (usata per l'originale) la foto resta intatta dentro la stessa cornice,
+     così il confronto è perfettamente a registro. */
   function mount(image, film, lay, plain = false) {
-    const type = film.frame;
-    if (type === "none") {
-      if (!plain) { const g = ctx(image); signatureMark(g, film, { x: 0, y: 0, w: image.width, h: image.height }, image.width, image.height); }
-      return image;
-    }
-    const b = { x: lay.x, y: lay.y, w: lay.iw, h: lay.ih }, out = surface(lay.W, lay.H), g = ctx(out), u = Math.min(b.w, b.h);
-    const rand = rng(film.seed ^ 0x5bd1e995);
-    g.fillStyle = frameBackground(type); g.fillRect(0, 0, lay.W, lay.H);
-    if (type === "rough" && !plain) roughBorder(g, b, rand);
-    g.drawImage(image, b.x, b.y); release(image);
-    if (plain) return out;
-    if (type === "white" || type === "instant") { // filo d'ombra fra carta e immagine
-      g.strokeStyle = "rgba(0,0,0,.16)"; g.lineWidth = Math.max(1, u * 0.0012); g.strokeRect(b.x, b.y, b.w, b.h);
-    } else if (type === "rough") roughInner(g, b, rand);
-    else if (type === "135") {
-      const mm = u / 24, text = (film.edge || "").toUpperCase(), number = 1 + (film.seed >>> 0) % 34;
-      if (b.w >= b.h) {
-        perforations(g, lay.W, mm, text, number, true);
-        g.save(); g.translate(0, b.y + b.h); perforations(g, lay.W, mm, text, number, false); g.restore();
-      } else { // pellicola in verticale: stessa striscia, ruotata di 90°
-        g.save(); g.translate(lay.W, 0); g.rotate(Math.PI / 2); perforations(g, lay.H, mm, text, number, true); g.restore();
-        g.save(); g.translate(b.x, 0); g.rotate(Math.PI / 2); perforations(g, lay.H, mm, text, number, false); g.restore();
-      }
-    } else if (type === "120") {
-      const size = u * 0.03, y = b.y + b.h + (lay.H - b.y - b.h) / 2, number = 1 + (film.seed >>> 0) % 12;
-      g.fillStyle = EDGE; g.font = mono(size); g.textBaseline = "middle"; g.textAlign = "left";
-      g.fillText((film.edge || "").toUpperCase(), b.x + u * 0.02, y);
-      g.textAlign = "right"; g.fillText(String(number), b.x + b.w - u * 0.05, y);
-      const ax = b.x + b.w - u * 0.035; g.beginPath(); g.moveTo(ax, y - size * 0.4); g.lineTo(ax + size * 0.7, y); g.lineTo(ax, y + size * 0.4); g.closePath(); g.fill();
-      g.fillRect(b.x + b.w * 0.5 - size * 0.9, y - size * 0.12, size * 1.8, size * 0.24); // tacca di centratura
-    }
-    signatureMark(g, film, b, lay.W, lay.H);
-    return out;
+    if (film.frame !== "none") return workshop.mount(image, film, lay, plain);
+    if (!plain) workshop.sign(ctx(image), film, { x: 0, y: 0, w: image.width, h: image.height }, lay);
+    return image;
   }
 
   /* ------------------------------------------------------------------ */

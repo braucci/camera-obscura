@@ -157,7 +157,7 @@ const Retouch = (() => {
     function shade() {
       const z = active() ? current() : null, wanted = z && !Zones.isEmpty(z) && (show || (z.adjust && !Zones.ADJUST.some(k => z.adjust[k])));
       veil.hidden = !wanted; if (!wanted) { veilKey = ""; return; }
-      const side = Math.min(700, Math.round(Math.max(stage.clientWidth, stage.clientHeight))), k = side + JSON.stringify(S().crop) + S().film.frame + Zones.key({ ...z, adjust: null }); if (k === veilKey) return; veilKey = k;
+      const side = Math.min(700, Math.round(Math.max(stage.clientWidth, stage.clientHeight))), k = side + JSON.stringify(S().crop) + S().film.frame + S().film.bed + Zones.key({ ...z, adjust: null }); if (k === veilKey) return; veilKey = k;
       const c = D.veil(z, app.img(), S(), side), [x, y, w, h] = D.imageBox(app.img(), S()); veil.width = c.width; veil.height = c.height; veil.getContext("2d").drawImage(c, 0, 0); D.release(c);
       Object.assign(veil.style, { left: x * 100 + "%", top: y * 100 + "%", width: w * 100 + "%", height: h * 100 + "%" });
     }
